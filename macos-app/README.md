@@ -1,6 +1,6 @@
 # UMic — Native macOS Menu Bar Voice-to-English App
 
-**[Download Page (umic.io)](https://umic.io)** · **[GitHub Releases](https://github.com/yanjiliang/english-optimizer-cli/releases)**
+**[Download Page (umic.io)](https://umic.io)** · **[GitHub Releases](https://github.com/yanjiliang/umic/releases)**
 
 A lightweight native SwiftUI menu bar app for `english-optimizer-cli` with **pluggable local & remote STT and LLM services**. Hold a global hotkey in any app (Slack, GitHub PR, Cursor, Mail, Terminal), speak Chinese or mixed Chinese/English, and release to get natural engineering English pasted directly at your cursor.
 

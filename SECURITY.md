@@ -16,7 +16,7 @@ We take the security of English Optimizer CLI seriously. If you believe you have
 **Please do not report security vulnerabilities through public GitHub issues.**
 
 Instead, please report them via email to:
-- Create a private security advisory on GitHub: https://github.com/[your-username]/english-optimizer-cli/security/advisories/new
+- Create a private security advisory on GitHub: https://github.com/yanjiliang/umic/security/advisories/new
 
 Please include the following information:
 - Type of issue (e.g. buffer overflow, SQL injection, cross-site scripting, etc.)

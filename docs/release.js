@@ -1,4 +1,4 @@
-const REPOSITORY = "yanjiliang/english-optimizer-cli";
+const REPOSITORY = "yanjiliang/umic";
 const GITHUB = "https://github.com";
 const RELEASES_URL = `${GITHUB}/${REPOSITORY}/releases`;
 const API_URL = `https://api.github.com/repos/${REPOSITORY}/releases?per_page=100`;
