@@ -58,7 +58,7 @@ jobs:
           Native macOS menu bar voice-to-English app (**Universal Binary: Apple Silicon + Intel**, macOS 13+).
 
           ### Download & Install
-          1. Download **\`UMic-${{ steps.meta.outputs.version }}-macos-universal.dmg\`** below (or open the [UMic Download Page](https://yanjiliang.github.io/english-optimizer-cli/)).
+          1. Download **\`UMic-${{ steps.meta.outputs.version }}-macos-universal.dmg\`** below (or open **[umic.io](https://umic.io)**).
           2. Open the DMG and drag **UMic.app** into **Applications**.
           3. On first launch (unsigned open-source build), clear macOS Gatekeeper quarantine if prompted:
              \`\`\`bash

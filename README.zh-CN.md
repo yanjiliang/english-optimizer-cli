@@ -1,10 +1,10 @@
 # English Optimizer CLI
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [更新日志](CHANGELOG.md) | [macOS 桌面端 (UMic) 下载页](https://yanjiliang.github.io/english-optimizer-cli/)
+[English](README.md) | [简体中文](README.zh-CN.md) | [更新日志](CHANGELOG.md) | [macOS 桌面端 (UMic)](https://umic.io)
 
 一个强大的 CLI 工具，帮助非英语母语者使用 AI 翻译与润色英文写作。默认交互模式下输入中文或英文即可获得地道英文并自动复制到剪贴板，也可以用 `--classic` 模式通过单键快捷键切换多种风格！
 
-> **macOS 菜单栏桌面应用（`UMic`）**：想在任意应用按住全局热键说中文、松手直接把地道英文贴到光标处？前往 **[UMic 下载页](https://yanjiliang.github.io/english-optimizer-cli/)** 或 [GitHub Releases](https://github.com/yanjiliang/english-optimizer-cli/releases) 下载通用 `.dmg` 安装包（详情见 [macos-app/README.md](macos-app/README.md)）。
+> **macOS 菜单栏桌面应用（`UMic`）**：想在任意应用按住全局热键说中文、松手直接把地道英文贴到光标处？前往 **[umic.io](https://umic.io)** 或 [GitHub Releases](https://github.com/yanjiliang/english-optimizer-cli/releases) 下载通用 `.dmg` 安装包（详情见 [macos-app/README.md](macos-app/README.md)）。
 
 ## 功能特性
 
