@@ -38,6 +38,7 @@ tests/
 .history/
 coverage/
 *.tsbuildinfo
+docs/
 macos-app/
 
 # Keep important files

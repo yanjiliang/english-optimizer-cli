@@ -1,8 +1,10 @@
 # English Optimizer CLI
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [Changelog](CHANGELOG.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [Changelog](CHANGELOG.md) | [macOS App (UMic) Download](https://yanjiliang.github.io/english-optimizer-cli/)
 
 A powerful CLI tool to help non-native English speakers translate and optimize their writing using AI. Type Chinese or English in interactive mode to get idiomatic English automatically copied to your clipboard, or switch to `--classic` mode for single-key style hotkeys!
+
+> **macOS Menu Bar App (`UMic`)**: Prefer holding a global hotkey to speak Chinese and paste native English straight at your cursor? Download the Universal macOS `.dmg` from the **[UMic Download Page](https://yanjiliang.github.io/english-optimizer-cli/)** or [GitHub Releases](https://github.com/yanjiliang/english-optimizer-cli/releases) (see [macos-app/README.md](macos-app/README.md)).
 
 ## Features
 

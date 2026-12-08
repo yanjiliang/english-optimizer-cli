@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f2">
+  <meta name="description" content="UMic 是一款 macOS 菜单栏工具。按住右 Option 说中文，松手就把润色后的英文贴到光标处。">
+  <meta property="og:title" content="UMic · Voice to English for Mac">
+  <meta property="og:description" content="Speak Chinese. Paste natural English into Slack, a pull request, or your editor.">
+  <meta property="og:type" content="website">
+  <title>UMic · 语音转英文</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="landing.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-en="Skip to content">跳到内容</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="#" aria-label="UMic">
+        <img src="assets/app-icon.png" alt="" width="36" height="36">
+        <span>UMic</span>
+      </a>
+      <nav class="header-nav">
+        <a href="#examples" data-en="Examples">使用示例</a>
+        <a href="#install" data-en="Setup">首次配置</a>
+        <a href="#releases" data-en="Releases">下载版本</a>
+      </nav>
+      <div class="header-actions">
+        <div class="language-picker" role="group" aria-label="语言 / Language">
+          <button type="button" data-lang="zh" lang="zh-CN" aria-pressed="true">中文</button>
+          <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
+        </div>
+        <a class="source-link" href="https://github.com/yanjiliang/english-optimizer-cli">GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="shell hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow" data-en="A macOS menu bar app">macOS 菜单栏工具</p>
+        <h1 id="hero-title">
+          <span data-en="Speak Chinese.">开口说中文。</span>
+          <span class="hero-accent" data-en="Paste in English.">松手贴英文。</span>
+        </h1>
+        <p class="hero-description"><span data-en="In Slack, GitHub, or your editor, hold the right">在 Slack、GitHub 或编辑器里，按住右</span> <kbd>⌥ Option</kbd><span data-en=" key to speak."> 说话。</span> <span class="hero-sentence" data-en="Release to paste polished English at your cursor.">松手后，UMic 把润色好的英文贴到当前光标处。</span></p>
+        <div class="hero-actions">
+          <a class="button button-primary" data-release-download href="https://github.com/yanjiliang/english-optimizer-cli/blob/main/macos-app/README.md#build--install">
+            <span data-release-label>查看源码构建指南</span><span class="button-arrow" data-release-arrow aria-hidden="true">↗</span>
+          </a>
+          <a class="button button-secondary" href="#install" data-en="Setup guide">首次配置</a>
+        </div>
+        <p class="system-requirement" data-en="macOS 13+ · Apple Silicon and Intel">macOS 13+ · Apple 芯片与 Intel</p>
+        <p class="release-status" data-release-status role="status"></p>
+      </div>
+
+      <div class="preview" id="examples">
+        <div class="preview-top">
+          <div class="preview-brand">
+            <img src="assets/app-icon.png" alt="" width="32" height="32">
+            <span>UMic</span>
+          </div>
+          <span class="preview-label" data-en="Interactive examples">交互示例</span>
+        </div>
+        <div class="demo-tabs" role="tablist" aria-label="使用场景 / Use cases">
+          <button type="button" role="tab" id="demo-slack" aria-controls="demo-panel" aria-selected="true" data-demo="slack">Slack</button>
+          <button type="button" role="tab" id="demo-pr" aria-controls="demo-panel" aria-selected="false" tabindex="-1" data-demo="pr">GitHub PR</button>
+          <button type="button" role="tab" id="demo-editor" aria-controls="demo-panel" aria-selected="false" tabindex="-1" data-demo="editor">编辑器</button>
+        </div>
+        <div id="demo-panel" class="demo-panel" data-demo-panel role="tabpanel" aria-labelledby="demo-slack" tabindex="0">
+          <div class="demo-stage">
+            <div class="stage-head">
+              <div class="stage-title">
+                <span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                <span data-en="What you say">你说</span>
+              </div>
+              <span class="stage-key" data-en="Hold right ⌥">按住右 ⌥</span>
+            </div>
+            <p class="stage-content" lang="zh-CN" data-demo-input>这块逻辑好像不太对，下午找十分钟一起过一下？</p>
+          </div>
+          <div class="demo-connection" aria-hidden="true"><span>↓</span></div>
+          <div class="demo-stage result-stage">
+            <div class="stage-head">
+              <div class="stage-title result-title">
+                <span class="check" aria-hidden="true">✓</span>
+                <span data-en="Pasted at your cursor">贴到光标处</span>
+              </div>
+              <span class="stage-key context-label" data-demo-context>Slack 消息</span>
+            </div>
+            <p class="stage-content output-text" lang="en" data-demo-output>This logic looks a bit off. Do you have ten minutes this afternoon to go over it together?</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="install-section shell" aria-labelledby="install-title">
+      <div class="section-intro">
+        <h2 id="install-title" data-en="From setup to your first sentence">装好后，说第一句</h2>
+        <p data-en="First-time setup takes place in the menu bar. Pick a speech recognition service and an English rewriting service in Models.">第一次打开 UMic，请在菜单栏的 Models 中选好语音识别和英文润色服务。</p>
+      </div>
+      <ol class="steps" role="list">
+        <li>
+          <h3 data-en="Open UMic">打开 UMic</h3>
+          <p data-en="Open the DMG or unzip the ZIP, then drag UMic into Applications. Launch it and find the icon in the menu bar.">打开 DMG 或解压 ZIP，把 UMic 拖进「应用程序」。启动后，在菜单栏找到 UMic 图标。</p>
+        </li>
+        <li>
+          <h3 data-en="Grant access and set up Models">授权并配置模型</h3>
+          <p data-en="Grant Microphone access for recording and Accessibility for auto-paste. In Models, choose local services or enter your cloud service details.">授予麦克风权限以录音，开启辅助功能以自动粘贴。在 Models 中选择本地服务，或填入云端服务的连接信息。</p>
+        </li>
+        <li>
+          <h3 data-en="Try it in a text field">在输入框里试说</h3>
+          <p data-en="Place your cursor in a text field. Hold the right Option key, say a sentence, then release to paste the English.">把光标放进输入框。按住右 ⌥ Option 说一句，松手粘贴英文。</p>
+        </li>
+      </ol>
+      <p class="setup-note"><a href="https://github.com/yanjiliang/english-optimizer-cli/blob/main/macos-app/README.md" data-en="Read the full setup guide">查看完整配置指南</a><span aria-hidden="true"> ↗</span></p>
+    </section>
+
+    <section id="models" class="models-section" aria-labelledby="model-title">
+      <div class="shell model-inner">
+        <div class="section-intro">
+          <h2 id="model-title" data-en="Local when you want it">可以全程在本机处理</h2>
+          <p data-en="Speech recognition and English rewriting are configured separately. Choose a local or cloud service for each.">语音识别和英文润色可以分别设置。两项都可选择本地服务，也可按需接入云端。</p>
+        </div>
+        <div class="model-options">
+          <div>
+            <h3 data-en="Keep audio and text on your Mac">音频和文本留在 Mac 上</h3>
+            <p data-en="Set up SenseVoice or whisper.cpp for recognition and Ollama for rewriting. With both running locally, the workflow can run offline.">用 SenseVoice 或 whisper.cpp 转写，用 Ollama 润色。两项都在本地运行时，语音到英文可全程离线。</p>
+          </div>
+          <div>
+            <h3 data-en="Use an endpoint you already have">接入已有的云端服务</h3>
+            <p data-en="UMic sends audio to your configured cloud speech service. A cloud rewriting service receives the transcript and relevant context, such as the active app or glossary terms.">使用云端语音识别时，音频会发送给所选服务。使用云端润色时，所选服务会收到转写文本和前台应用、术语等相关上下文。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="releases" class="release-section shell" aria-labelledby="release-title">
+      <div class="section-intro release-heading">
+        <div>
+          <h2 id="release-title" data-en="Downloads and versions">下载与版本</h2>
+          <p data-en="Official UMic installers, release notes, and checksums.">查看 UMic 的安装包、发布说明和校验文件。</p>
+        </div>
+        <a class="button button-secondary" href="https://github.com/yanjiliang/english-optimizer-cli/releases">GitHub Releases <span aria-hidden="true">↗</span></a>
+      </div>
+      <p class="release-empty" data-release-empty>已发布的版本可在 GitHub 查看。</p>
+      <div class="release-list" data-release-list></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <a class="brand" href="#">
+        <img src="assets/app-icon.png" alt="" width="30" height="30">
+        <span>UMic</span>
+      </a>
+      <div class="footer-links">
+        <a href="https://github.com/yanjiliang/english-optimizer-cli" data-en="Source code">源代码</a>
+        <a href="https://github.com/yanjiliang/english-optimizer-cli/blob/main/macos-app/README.md" data-en="macOS documentation">macOS 文档</a>
+        <a href="https://github.com/yanjiliang/english-optimizer-cli/blob/main/LICENSE" data-en="MIT license">MIT 许可证</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,88 @@
+name: Release macOS App (UMic)
+
+on:
+  push:
+    tags:
+      - 'umic-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0, without umic-v prefix)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            RAW_VER="${{ inputs.version }}"
+            VER="${RAW_VER#v}"
+            VER="${VER#umic-v}"
+            TAG="umic-v${VER}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VER="${TAG#umic-v}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Run UMic unit tests
+        working-directory: macos-app
+        run: swift test
+
+      - name: Package Universal DMG, ZIP, and checksums
+        run: |
+          chmod +x macos-app/scripts/package-release.sh
+          ./macos-app/scripts/package-release.sh \
+            --version "${{ steps.meta.outputs.version }}" \
+            --arch universal \
+            --out-dir macos-app/dist/release
+
+      - name: Build release notes
+        run: |
+          CHECKSUMS="$(cat macos-app/dist/release/SHA256SUMS.txt)"
+          cat > release-notes.md <<EOF
+          ## UMic v${{ steps.meta.outputs.version }} for macOS
+
+          Native macOS menu bar voice-to-English app (**Universal Binary: Apple Silicon + Intel**, macOS 13+).
+
+          ### Download & Install
+          1. Download **\`UMic-${{ steps.meta.outputs.version }}-macos-universal.dmg\`** below (or open the [UMic Download Page](https://yanjiliang.github.io/english-optimizer-cli/)).
+          2. Open the DMG and drag **UMic.app** into **Applications**.
+          3. On first launch (unsigned open-source build), clear macOS Gatekeeper quarantine if prompted:
+             \`\`\`bash
+             xattr -dr com.apple.quarantine /Applications/UMic.app
+             \`\`\`
+          4. Grant **Microphone** and **Accessibility** permissions, then configure your preferred local or HTTP STT/LLM engine in **Models**.
+
+          ### SHA-256 Checksums
+          \`\`\`text
+          ${CHECKSUMS}
+          \`\`\`
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" macos-app/dist/release/* --clobber
+            gh release edit "${TAG}" --title "UMic v${VER} (macOS)" --notes-file release-notes.md
+          else
+            gh release create "${TAG}" macos-app/dist/release/* \
+              --title "UMic v${VER} (macOS)" \
+              --notes-file release-notes.md
+          fi
