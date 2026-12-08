@@ -6,3 +6,5 @@ dist/
 .history/
 coverage/
 *.tsbuildinfo
+macos-app/.build/
+macos-app/dist/
