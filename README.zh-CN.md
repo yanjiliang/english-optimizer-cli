@@ -1,6 +1,6 @@
 # English Optimizer CLI
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [更新日志](CHANGELOG.md) | [macOS 桌面端 (UMic)](https://umic.io)
+[English](README.md) | [简体中文](README.zh-CN.md) | [更新日志](CHANGELOG.md) | [macOS 桌面端 (UMic)](https://umic.io) | [赞助与合作](#赞助与模型服务合作)
 
 一个强大的 CLI 工具，帮助非英语母语者使用 AI 翻译与润色英文写作。默认交互模式下输入中文或英文即可获得地道英文并自动复制到剪贴板，也可以用 `--classic` 模式通过单键快捷键切换多种风格！
 
@@ -19,6 +19,18 @@
 - 🐋 **Docker 支持** - 使用 Docker 轻松设置 Ollama
 
 > **命令别名：** 全局安装后同时提供 `cao` 和中性短命令 `eopt`（功能完全一致，方便在团队或屏幕共享环境中使用）。
+
+## 赞助与模型服务合作
+
+本项目完全开源，支持任意本地离线模型（Ollama、SenseVoice、`whisper.cpp`）及自定义 OpenAI 兼容接口。
+
+如果你提供稳定、低延迟的 **OpenAI 兼容 LLM 或 Whisper STT 模型中转 / API 聚合服务**，欢迎赞助合作：
+
+- **项目曝光位**：展示在 `README.md`、`README.zh-CN.md`、`macos-app/README.md` 及 [umic.io](https://umic.io) 官网下载页
+- **一键配置预设**：内置为 **UMic（`Models` 面板）** 与 **CLI（`cao setup`）** 的官方合作预设，自动填充 Base URL 与推荐低延迟模型，用户粘贴 API Key 即可开箱使用
+- **专属转化支持**：支持附带新用户试用额度或专属优惠链接
+
+> 商务与赞助合作请联系：**[amosmelman@gmail.com](mailto:amosmelman@gmail.com)**
 
 ## 前置要求
 
@@ -555,6 +567,14 @@ MIT
 ## 贡献
 
 欢迎贡献！请随时提交 Pull Request。
+
+## 请作者喝杯咖啡
+
+如果这个项目帮你提升了日常英文沟通效率，欢迎微信扫码请作者喝杯咖啡：
+
+<p>
+  <img src="docs/assets/wechat-tip.png" alt="微信赞赏码" width="220" />
+</p>
 
 ## 作者
 

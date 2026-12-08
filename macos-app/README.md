@@ -44,3 +44,17 @@ open /Applications/UMic.app
 ```
 
 You can also enable **Launch at Login** in the `Settings` tab so UMic starts automatically and keeps your chosen STT engine warm.
+
+## Sponsors & API Partners
+
+UMic supports both 100% local engines (SenseVoice, `whisper.cpp`, Ollama) and any OpenAI-compatible HTTP endpoint for LLM & STT (`/v1/chat/completions` and `/v1/audio/transcriptions`).
+
+If you operate a fast, reliable **LLM / Whisper API gateway or model service** and want to be featured with a **one-click preset** inside UMic's `Models` tab and on [umic.io](https://umic.io), contact **[amosmelman@gmail.com](mailto:amosmelman@gmail.com)**.
+
+## Buy Me a Coffee
+
+If UMic makes your daily remote communication easier, feel free to buy me a coffee via WeChat Pay:
+
+<p>
+  <img src="../docs/assets/wechat-tip.png" alt="WeChat Pay tip QR code" width="220" />
+</p>

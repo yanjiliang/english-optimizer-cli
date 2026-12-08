@@ -1,6 +1,6 @@
 # English Optimizer CLI
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [Changelog](CHANGELOG.md) | [macOS App (UMic)](https://umic.io)
+[English](README.md) | [简体中文](README.zh-CN.md) | [Changelog](CHANGELOG.md) | [macOS App (UMic)](https://umic.io) | [Sponsors](#sponsors--api-partners)
 
 A powerful CLI tool to help non-native English speakers translate and optimize their writing using AI. Type Chinese or English in interactive mode to get idiomatic English automatically copied to your clipboard, or switch to `--classic` mode for single-key style hotkeys!
 
@@ -19,6 +19,18 @@ A powerful CLI tool to help non-native English speakers translate and optimize t
 - 🐋 **Docker Support** - Easy setup with Ollama in Docker
 
 > **CLI Command Aliases:** Installing globally provides both `cao` and the neutral alias `eopt` (identical behavior — use whichever fits your environment).
+
+## Sponsors & API Partners
+
+This project is 100% open source and works with any local model (Ollama, SenseVoice, `whisper.cpp`) or custom OpenAI-compatible endpoint.
+
+If you run a reliable, low-latency **OpenAI-compatible LLM or Whisper STT API gateway/provider**, sponsorship slots are open:
+
+- **Featured Placement**: Highlighted in `README.md`, `README.zh-CN.md`, `macos-app/README.md`, and [umic.io](https://umic.io)
+- **One-Click Preset Integration**: Built-in provider preset in **UMic (`Models` tab)** and **CLI (`cao setup`)** with prefilled Base URL and recommended low-latency models — users only paste their API key
+- **Developer Perks**: Optional referral links or starter credits for new users
+
+> Interested in becoming a sponsor or API partner? Reach out at **[amosmelman@gmail.com](mailto:amosmelman@gmail.com)**.
 
 ## Prerequisites
 
@@ -556,6 +568,14 @@ MIT
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+
+## Buy Me a Coffee
+
+If this project saves you time in daily English communication, feel free to buy me a coffee via WeChat Pay:
+
+<p>
+  <img src="docs/assets/wechat-tip.png" alt="WeChat Pay tip QR code" width="220" />
+</p>
 
 ## Author
 
