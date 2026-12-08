@@ -21,6 +21,102 @@ export const API_PROVIDERS = [
 ] as const;
 export type ApiProviderName = (typeof API_PROVIDERS)[number];
 
+export const VOICE_ENGINES = ['auto', 'whisper-cli', 'mlx_whisper', 'whisper'] as const;
+export type VoiceEngineName = (typeof VOICE_ENGINES)[number];
+
+export const VOICE_RECORDERS = ['auto', 'ffmpeg', 'sox'] as const;
+export type VoiceRecorderName = (typeof VOICE_RECORDERS)[number];
+
+export interface VoiceConfig {
+  /** Local Whisper CLI engine ('auto' prefers whisper-cli > mlx_whisper > whisper) */
+  engine: VoiceEngineName;
+  /** Local audio recorder ('auto' prefers ffmpeg > sox/rec) */
+  recorder: VoiceRecorderName;
+  /** Whisper model name (e.g. 'turbo', 'small', 'base') or path to a local ggml model */
+  model: string;
+  /** Language hint: 'auto' for auto-detection, or ISO code like 'zh', 'en' */
+  language: string;
+  /** Optional audio input device override (e.g. ':default', ':1', 'default') */
+  device?: string;
+  /** Optional explicit ggml model file path (used by whisper-cli) */
+  modelPath?: string;
+  /** Maximum single recording duration in seconds */
+  maxDurationSeconds: number;
+  /**
+   * Optional Whisper initial prompt override.
+   * Leave undefined to use the built-in developer ZH/EN prompt; set to "" to disable.
+   */
+  initialPrompt?: string;
+  /** Extra engineering / project terms appended to Whisper's initial prompt */
+  vocabulary?: string[];
+  /** Post-transcription homophone/term replacement rules applied before LLM optimization */
+  replacements?: Record<string, string>;
+  /** Inform the LLM when input originated from voice ASR so it can recover homophone slips */
+  asrContextHint: boolean;
+}
+
+export interface LoggingConfig {
+  /** Enable structured JSONL runtime logging for performance & accuracy tuning */
+  enabled: boolean;
+  /** Path to the runtime JSONL log file */
+  logPath: string;
+  /** Rotate the log file once it exceeds this size in megabytes */
+  maxSizeMb: number;
+}
+
+export type InputSource = 'voice' | 'arg' | 'clip' | 'stdin' | 'repl' | 'editor' | 'batch';
+
+export type RuntimeLogEventType =
+  | 'voice_capture'
+  | 'optimize'
+  | 'variants'
+  | 'explain'
+  | 'refine'
+  | 'batch_file'
+  | 'error';
+
+export interface RuntimeLogVoiceData {
+  recorder: string;
+  engine: string;
+  model: string;
+  language: string;
+  detectedLanguage?: string;
+  device?: string;
+  recordingMs: number;
+  transcribeMs: number;
+  audioBytes?: number;
+  initialPromptUsed: boolean;
+  vocabularyCount: number;
+  rawTranscript?: string;
+  transcript?: string;
+  replacementsApplied?: Array<{ from: string; to: string }>;
+}
+
+export interface RuntimeLogEntry {
+  ts: string;
+  id: string;
+  runId?: string;
+  level: 'info' | 'warn' | 'error';
+  event: RuntimeLogEventType;
+  status: 'ok' | 'cancelled' | 'empty' | 'error';
+  inputSource?: InputSource;
+  mode?: string;
+  provider?: string;
+  model?: string;
+  durationMs?: number;
+  voice?: RuntimeLogVoiceData;
+  input?: string;
+  output?: string;
+  inputChars?: number;
+  outputChars?: number;
+  streamed?: boolean;
+  copied?: boolean;
+  asrContextHintUsed?: boolean;
+  historyId?: string;
+  error?: string;
+  meta?: Record<string, string | number | boolean>;
+}
+
 export interface GenerateOptions {
   /** Called incrementally with text chunks when streaming is enabled. */
   onToken?: (token: string) => void;
@@ -103,6 +199,8 @@ export interface Config {
     customPromptsPath: string;
     useYAMLPrompt: boolean;
   };
+  voice: VoiceConfig;
+  logging: LoggingConfig;
 }
 
 export interface CustomPrompt {

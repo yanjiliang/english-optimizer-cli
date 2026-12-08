@@ -171,6 +171,19 @@ cao -e "it's works very good"
 cao -x
 cao --clip -m pr
 
+# 本地语音输入：麦克风录音 -> 本地 Whisper 离线转写（内置程序员中英术语提示）-> 自动优化并复制
+cao voice
+cao --voice -m pr
+cao voice --check                       # 检查本地录音器、Whisper 环境、热词与日志路径
+cao voice --devices                     # 查看本机可用麦克风列表
+cao voice --add-vocab "Strata,Qwen"     # 追加自定义项目/技术术语到 Whisper 初始提示词
+cao voice --add-fix "原厂=远端"          # 添加转写后同音词纠错规则
+
+# 运行日志与基于数据的持续优化
+cao logs --stats                        # 查看耗时统计、语音转写速度与优化建议
+cao logs --voice                        # 对照查看语音原始转写 -> 纠错后文本 -> 最终英文
+cao logs --errors --since 7d            # 查看最近 7 天的错误日志
+
 # 标准输入/输出管道（重定向或管道输出时自动进入纯文本模式）
 echo "fix bug pls" | cao -m concise
 pbpaste | cao --raw | pbcopy
@@ -196,6 +209,7 @@ cao -m pr   # 直接进入 PR / Code Review 模式
 3. 查看中英文对照结果（润色英文时自动高亮词级 Diff），优化后的英文会自动复制到剪贴板
 4. 输入带空行的多段落长文时，可用 `"""` 包裹段落块，或输入 `/edit` 调用 `$EDITOR` 编辑
 5. 支持在交互模式直接使用 **Slash 快捷指令**：
+   - `/voice [语言]`（别名 `/mic`）— 本地录音并用离线 Whisper（`whisper-cli` / `mlx_whisper` / `whisper`）转写后直接优化
    - `/m [模式]` — 查看或切换场景预设（`translate`、`slack`、`pr`、`commit`、`email`、`professional`、`concise`、`grammar`、`senior_developer` 或自定义提示词名）
    - `/v [文本]` — 一次生成 3 个语气版本（Casual / Neutral / Formal），输入 `/1`、`/2`、`/3` 复制对应版本
    - `/why` — 用简短中文讲解刚才为什么这样改更地道

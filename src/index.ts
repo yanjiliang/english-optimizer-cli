@@ -3,6 +3,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import axios from 'axios';
+import { randomUUID } from 'crypto';
 import { basename } from 'path';
 import { spawnSync } from 'child_process';
 import {
@@ -28,8 +29,19 @@ import {
   showCustomPrompt,
 } from './prompts/commands';
 import { normalizeModeName } from './prompts/resolver';
-import { CliConfigOverrides } from './types';
+import {
+  CliConfigOverrides,
+  Config,
+  CustomPrompt,
+  VOICE_ENGINES,
+  VOICE_RECORDERS,
+  VoiceConfig,
+  VoiceEngineName,
+  VoiceRecorderName,
+} from './types';
 import { displayError, displayInfo } from './utils/display';
+import { runLogsCommand, RuntimeLogger } from './logging';
+import { captureVoiceInput, checkVoiceEnvironment } from './voice';
 import packageJson from '../package.json';
 
 const PACKAGE_NAME = 'english-optimizer-cli';
@@ -55,6 +67,11 @@ Examples:
   $ ${CLI_NAME} -v "明天能上线吗"                  Generate 3 tone variants (Casual / Neutral / Formal)
   $ ${CLI_NAME} -e "it's works very good"         Optimize with word diff & Chinese explanation
   $ ${CLI_NAME} -x                                Optimize clipboard contents and copy back
+  $ ${CLI_NAME} voice                             Record voice locally (Whisper) & optimize
+  $ ${CLI_NAME} --voice -m pr                     Speak a PR comment, optimize & copy
+  $ ${CLI_NAME} voice --check                     Check local mic recorder & Whisper setup
+  $ ${CLI_NAME} logs --stats                      Show runtime latency & voice accuracy stats
+  $ ${CLI_NAME} logs --voice                      Review recent voice transcripts for tuning
   $ echo "fix bug pls" | ${CLI_NAME} -m concise   Optimize piped stdin
   $ pbpaste | ${CLI_NAME} --raw | pbcopy          Clean pipeline (raw text only on stdout)
   $ ${CLI_NAME} batch README.md --dry-run         Preview Markdown-safe chunked diff
@@ -68,6 +85,118 @@ function extractOverrides(options: { provider?: string; model?: string }): CliCo
     provider: options.provider as CliConfigOverrides['provider'],
     model: options.model,
   };
+}
+
+interface VoiceCliOptions {
+  lang?: string;
+  voiceModel?: string;
+  engine?: string;
+  recorder?: string;
+  device?: string;
+}
+
+function applyVoiceOverrides(base: VoiceConfig, options: VoiceCliOptions): VoiceConfig {
+  const next: VoiceConfig = { ...base };
+
+  if (options.lang?.trim()) {
+    next.language = options.lang.trim();
+  }
+  if (options.voiceModel?.trim()) {
+    next.model = options.voiceModel.trim();
+  }
+  if (options.device?.trim()) {
+    next.device = options.device.trim();
+  }
+  if (options.engine?.trim()) {
+    const eng = options.engine.trim();
+    if (!(VOICE_ENGINES as readonly string[]).includes(eng)) {
+      throw new Error(
+        `Invalid voice engine "${eng}". Expected one of: ${VOICE_ENGINES.join(', ')}.`
+      );
+    }
+    next.engine = eng as VoiceEngineName;
+  }
+  if (options.recorder?.trim()) {
+    const rec = options.recorder.trim();
+    if (!(VOICE_RECORDERS as readonly string[]).includes(rec)) {
+      throw new Error(
+        `Invalid voice recorder "${rec}". Expected one of: ${VOICE_RECORDERS.join(', ')}.`
+      );
+    }
+    next.recorder = rec as VoiceRecorderName;
+  }
+
+  return next;
+}
+
+async function runVoiceOneShot(params: {
+  config: Config;
+  voiceConfig: VoiceConfig;
+  optimizer: Optimizer;
+  runtimeLogger?: RuntimeLogger;
+  customPrompts?: CustomPrompt[];
+  options: {
+    mode?: string;
+    raw?: boolean;
+    copy?: boolean;
+    stream?: boolean;
+    explain?: boolean;
+    variants?: boolean;
+    diff?: boolean;
+  };
+}): Promise<void> {
+  const isRaw = Boolean(params.options.raw || !process.stdout.isTTY);
+  const runId = randomUUID();
+  const voiceResult = await captureVoiceInput(params.voiceConfig, {
+    quiet: isRaw,
+    runtimeLogger: params.runtimeLogger,
+    runId,
+  });
+
+  if (voiceResult.cancelled) {
+    if (!isRaw) {
+      displayInfo('Voice recording cancelled.');
+    }
+    return;
+  }
+
+  if (!voiceResult.text) {
+    throw new Error(
+      'No speech detected. Try speaking closer to the microphone or run "cao voice --devices".'
+    );
+  }
+
+  if (!isRaw) {
+    const meta = `${voiceResult.engine}/${voiceResult.model} · ${(
+      voiceResult.transcribeMs / 1000
+    ).toFixed(1)}s`;
+    process.stderr.write(
+      chalk.cyan(`🎙️  Recognized (${meta}): `) + chalk.white(voiceResult.text) + '\n'
+    );
+    if (voiceResult.replacementsApplied && voiceResult.replacementsApplied.length > 0) {
+      const applied = voiceResult.replacementsApplied.map((r) => `${r.from}→${r.to}`).join(', ');
+      process.stderr.write(chalk.gray(`  ↳ Applied ASR fixes: ${applied}\n`));
+    }
+    process.stderr.write('\n');
+  }
+
+  await runOneShot({
+    text: voiceResult.text,
+    optimizer: params.optimizer,
+    mode: params.options.mode,
+    useYAMLPrompt: params.config.features.useYAMLPrompt,
+    customPrompts: params.customPrompts,
+    raw: Boolean(params.options.raw),
+    copy: params.options.copy,
+    stream: params.options.stream,
+    explain: Boolean(params.options.explain),
+    variants: Boolean(params.options.variants),
+    diff: Boolean(params.options.diff),
+    fromVoice: params.voiceConfig.asrContextHint,
+    inputSource: 'voice',
+    runtimeLogger: params.runtimeLogger,
+    runId,
+  });
 }
 
 function getCustomPromptLoader(): CustomPromptLoader {
@@ -100,6 +229,9 @@ program
   .option('-v, --variants', 'Generate 3 tone variants (Casual / Neutral / Formal)', false)
   .option('--diff', 'Always display inline word-level diff', false)
   .option('-x, --clip', 'Read text from clipboard and copy optimized result back', false)
+  .option('--voice', 'Record from microphone and transcribe locally before optimizing', false)
+  .option('--lang <lang>', 'Language hint for local voice transcription (auto, zh, en, ...)')
+  .option('--voice-model <model>', 'Override local Whisper model (e.g. small, turbo, base)')
   .option('-q, --raw', 'Output only the optimized text (ideal for pipes and scripts)', false)
   .option('--copy', 'Copy result to clipboard')
   .option('--no-copy', 'Do not copy result to clipboard')
@@ -109,6 +241,7 @@ program
   .action(async (text: string[], options) => {
     try {
       const config = applyCliOverrides(configManager.getConfig(), extractOverrides(options));
+      const voiceConfig = applyVoiceOverrides(config.voice, options);
       validateProviderConfig(config);
 
       // Initialize provider (connectivity errors surface directly on request; use `cao test` to probe)
@@ -127,8 +260,22 @@ program
         customPromptLoader = new CustomPromptLoader(config.features.customPromptsPath);
       }
 
-      // Initialize optimizer
+      // Initialize optimizer & runtime logger
       const optimizer = new Optimizer(provider, historyLogger);
+      const runtimeLogger = new RuntimeLogger(config.logging);
+
+      // Local voice one-shot path (--voice)
+      if (!options.classic && options.voice) {
+        await runVoiceOneShot({
+          config,
+          voiceConfig,
+          optimizer,
+          runtimeLogger,
+          customPrompts: customPromptLoader?.getCustomPrompts(),
+          options,
+        });
+        return;
+      }
 
       // One-shot path: clipboard, positional text args, or piped stdin
       if (!options.classic) {
@@ -151,6 +298,8 @@ program
             explain: Boolean(options.explain),
             variants: Boolean(options.variants),
             diff: Boolean(options.diff),
+            inputSource: oneShotInput.source,
+            runtimeLogger,
           });
           return;
         }
@@ -174,6 +323,8 @@ program
           initialMode: options.mode,
           customPrompts: customPromptLoader?.getCustomPrompts(),
           historyLogger,
+          runtimeLogger,
+          voiceConfig,
         });
         await editor.start();
       }
@@ -404,6 +555,253 @@ program
   });
 
 program
+  .command('voice')
+  .description('Record voice locally with Whisper and optimize (or inspect/tune local voice setup)')
+  .option('--check', 'Check local audio recorder, Whisper CLI, and microphone setup', false)
+  .option('--devices', 'List detected local audio input devices', false)
+  .option(
+    '--add-vocab <terms>',
+    'Append comma-separated technical terms to voice.vocabulary in config'
+  )
+  .option(
+    '--add-fix <pair>',
+    'Add a post-ASR replacement rule ("wrong=right") to voice.replacements in config'
+  )
+  .option(
+    '-m, --mode <mode>',
+    'Optimization mode (translate, slack, pr, commit, email, professional, concise, grammar, senior_developer, or custom prompt name)'
+  )
+  .option('-e, --explain', 'Include brief Chinese explanation of key improvements', false)
+  .option('-v, --variants', 'Generate 3 tone variants (Casual / Neutral / Formal)', false)
+  .option('--diff', 'Always display inline word-level diff', false)
+  .option('-q, --raw', 'Output only the optimized text', false)
+  .option('--copy', 'Copy result to clipboard')
+  .option('--no-copy', 'Do not copy result to clipboard')
+  .option('--no-stream', 'Disable streaming output')
+  .option('-p, --provider <provider>', 'Override AI provider (ollama or api)')
+  .option('--model <model>', 'Override AI model for the active provider')
+  .option('--lang <lang>', 'Language hint for local transcription (auto, zh, en, ...)')
+  .option('--voice-model <model>', 'Override local Whisper model (e.g. turbo, small, base)')
+  .option(
+    '--engine <engine>',
+    'Override local Whisper engine (auto, whisper-cli, mlx_whisper, whisper)'
+  )
+  .option('--recorder <recorder>', 'Override local audio recorder (auto, ffmpeg, sox)')
+  .option('--device <device>', 'Override audio input device (e.g. :default, :1)')
+  .action(async (options) => {
+    try {
+      const baseConfig = configManager.getConfig();
+      const config = applyCliOverrides(baseConfig, extractOverrides(options));
+      const voiceConfig = applyVoiceOverrides(config.voice, options);
+
+      if (options.addVocab || options.addFix) {
+        const updatedVoice: VoiceConfig = {
+          ...baseConfig.voice,
+          ...(baseConfig.voice.vocabulary ? { vocabulary: [...baseConfig.voice.vocabulary] } : {}),
+          ...(baseConfig.voice.replacements
+            ? { replacements: { ...baseConfig.voice.replacements } }
+            : {}),
+        };
+
+        if (options.addVocab) {
+          const incoming = String(options.addVocab)
+            .split(/[,，\n]/)
+            .map((t) => t.trim())
+            .filter(Boolean);
+          if (incoming.length === 0) {
+            throw new Error(
+              'Provide at least one term for --add-vocab (e.g. --add-vocab "Strata,Qwen").'
+            );
+          }
+          const existing = updatedVoice.vocabulary ?? [];
+          const seen = new Set(existing.map((t) => t.toLowerCase()));
+          const added: string[] = [];
+          for (const term of incoming) {
+            if (!seen.has(term.toLowerCase())) {
+              seen.add(term.toLowerCase());
+              existing.push(term);
+              added.push(term);
+            }
+          }
+          updatedVoice.vocabulary = existing;
+          console.log(
+            chalk.green(
+              added.length > 0
+                ? `✓ Added to voice.vocabulary: ${added.join(', ')}`
+                : '✓ All provided terms are already in voice.vocabulary.'
+            )
+          );
+        }
+
+        if (options.addFix) {
+          const rawPair = String(options.addFix);
+          const eqIdx = rawPair.indexOf('=');
+          if (eqIdx <= 0 || eqIdx === rawPair.length - 1) {
+            throw new Error(
+              'Invalid --add-fix format. Use "wrong=right" (e.g. --add-fix "原厂=远端").'
+            );
+          }
+          const from = rawPair.slice(0, eqIdx).trim();
+          const to = rawPair.slice(eqIdx + 1).trim();
+          if (!from || !to) {
+            throw new Error(
+              'Invalid --add-fix format. Both source and replacement must be non-empty.'
+            );
+          }
+          updatedVoice.replacements = {
+            ...(updatedVoice.replacements ?? {}),
+            [from]: to,
+          };
+          console.log(chalk.green(`✓ Added ASR replacement rule: "${from}" → "${to}"`));
+        }
+
+        configManager.saveConfig({ ...baseConfig, voice: updatedVoice });
+        return;
+      }
+
+      if (options.devices || options.check) {
+        const status = checkVoiceEnvironment(voiceConfig);
+
+        if (options.devices && !options.check) {
+          console.log(chalk.cyan.bold('\n🎙️  Detected Audio Input Devices:\n'));
+          if (status.devices.length === 0) {
+            console.log(
+              chalk.gray(
+                '  Could not enumerate audio devices automatically (default device will still be used).\n'
+              )
+            );
+          } else {
+            for (const dev of status.devices) {
+              const tag = dev.isDefault ? chalk.green(' (system default)') : '';
+              console.log(`  ${chalk.cyan(dev.id.padEnd(10))} ${chalk.white(dev.name)}${tag}`);
+            }
+            console.log(
+              chalk.gray(
+                '\n  Tip: set voice.device in ~/.english-optimizer/config.json (default is ":default" on macOS).\n'
+              )
+            );
+          }
+          return;
+        }
+
+        const promptMode =
+          voiceConfig.initialPrompt === undefined
+            ? 'built-in developer ZH/EN'
+            : voiceConfig.initialPrompt.trim()
+              ? 'custom'
+              : 'disabled';
+        const vocabCount = (voiceConfig.vocabulary ?? []).filter((t) => t.trim()).length;
+        const fixCount = Object.keys(voiceConfig.replacements ?? {}).length;
+
+        console.log(chalk.cyan.bold('\n🎙️  Local Voice Environment Check\n'));
+        console.log(
+          chalk.gray('Recorder:   '),
+          status.recorder
+            ? chalk.green(`✓ ${status.recorder}`) +
+                chalk.gray(` (available: ${status.availableRecorders.join(', ')})`)
+            : chalk.red(`✗ ${status.recorderError}`)
+        );
+        console.log(
+          chalk.gray('STT Engine: '),
+          status.engine
+            ? chalk.green(`✓ ${status.engine.engine} (${status.engine.model})`) +
+                (status.engine.modelPath ? chalk.gray(` [${status.engine.modelPath}]`) : '') +
+                chalk.gray(` (installed: ${status.availableEngines.join(', ')})`)
+            : chalk.red(`✗ ${status.engineError}`)
+        );
+        console.log(chalk.gray('Language:   '), chalk.white(voiceConfig.language));
+        console.log(
+          chalk.gray('Prompt:     '),
+          chalk.white(promptMode) +
+            (vocabCount > 0 ? chalk.gray(` (+${vocabCount} custom vocab)`) : '')
+        );
+        console.log(
+          chalk.gray('ASR Fixes:  '),
+          chalk.white(`${fixCount} replacement rule(s)`) +
+            chalk.gray(` · LLM context hint: ${voiceConfig.asrContextHint ? 'on' : 'off'}`)
+        );
+        console.log(
+          chalk.gray('Device:     '),
+          chalk.white(voiceConfig.device || '(system default)')
+        );
+        console.log(chalk.gray('Max Len:    '), chalk.white(`${voiceConfig.maxDurationSeconds}s`));
+        console.log(
+          chalk.gray('Runtime Log:'),
+          config.logging.enabled ? chalk.white(config.logging.logPath) : chalk.gray('(disabled)')
+        );
+
+        if (status.devices.length > 0) {
+          console.log(chalk.cyan('\nDetected Microphones:'));
+          for (const dev of status.devices) {
+            const tag = dev.isDefault ? chalk.green(' (system default)') : '';
+            console.log(`  ${chalk.cyan(dev.id.padEnd(10))} ${chalk.white(dev.name)}${tag}`);
+          }
+        }
+        console.log();
+
+        if (!status.recorder || !status.engine) {
+          process.exit(1);
+        }
+        return;
+      }
+
+      validateProviderConfig(config);
+      const provider = createProvider(config);
+
+      let historyLogger: HistoryLogger | undefined;
+      if (config.features.enableHistory) {
+        ConfigManager.ensureConfigDir();
+        historyLogger = new HistoryLogger(config.features.historyPath);
+      }
+
+      let customPromptLoader: CustomPromptLoader | undefined;
+      if (config.features.enableCustomPrompts) {
+        ConfigManager.ensureConfigDir();
+        customPromptLoader = new CustomPromptLoader(config.features.customPromptsPath);
+      }
+
+      const optimizer = new Optimizer(provider, historyLogger);
+      const runtimeLogger = new RuntimeLogger(config.logging);
+
+      await runVoiceOneShot({
+        config,
+        voiceConfig,
+        optimizer,
+        runtimeLogger,
+        customPrompts: customPromptLoader?.getCustomPrompts(),
+        options,
+      });
+    } catch (error) {
+      displayError(error as Error);
+      process.exit(1);
+    }
+  });
+
+program
+  .command('logs')
+  .description('Inspect and analyze local runtime logs (latency, voice ASR transcripts, errors)')
+  .option('-n, --number <count>', 'Number of entries to show (0 for all, default: 20)')
+  .option('-a, --all', 'Show all matching log entries', false)
+  .option('--voice', 'Show voice capture & correlated optimization transcripts', false)
+  .option('--errors', 'Show only error entries', false)
+  .option('--stats', 'Show aggregated latency, voice ASR metrics, and tuning suggestions', false)
+  .option('--since <window>', 'Filter by time window (e.g. 24h, 7d, 30d, or 2026-12-01)')
+  .option('-s, --search <query>', 'Search logs by transcript, input, output, mode, or error')
+  .option('--json', 'Output matching entries or stats as JSON', false)
+  .option('--path', 'Print the runtime log file path', false)
+  .option('--clear', 'Clear runtime log files', false)
+  .action((options) => {
+    try {
+      const config = configManager.getConfig();
+      const runtimeLogger = new RuntimeLogger(config.logging);
+      runLogsCommand(runtimeLogger, options);
+    } catch (error) {
+      displayError(error as Error);
+      process.exit(1);
+    }
+  });
+
+program
   .command('batch')
   .description('Batch optimize files with Markdown-safe chunking')
   .argument('<files...>', 'Files to optimize')
@@ -452,8 +850,10 @@ program
       }
 
       const optimizer = new Optimizer(provider, historyLogger);
+      const runtimeLogger = new RuntimeLogger(config.logging);
       const batchProcessor = new BatchProcessor(optimizer);
 
+      const batchStartedAt = Date.now();
       const summary = await batchProcessor.processBatch({
         files,
         mode,
@@ -464,6 +864,31 @@ program
         useYAMLPrompt: config.features.useYAMLPrompt,
         customPrompts,
       });
+
+      const batchDurationMs = Date.now() - batchStartedAt;
+      for (const fileRes of summary.results) {
+        runtimeLogger.log({
+          level: fileRes.status === 'failed' ? 'error' : 'info',
+          event: 'batch_file',
+          status: fileRes.status === 'failed' ? 'error' : 'ok',
+          inputSource: 'batch',
+          mode,
+          provider: provider.name,
+          model: provider.model,
+          durationMs:
+            summary.results.length > 0
+              ? Math.round(batchDurationMs / summary.results.length)
+              : batchDurationMs,
+          input: fileRes.filePath,
+          output: fileRes.outputPath,
+          error: fileRes.error,
+          meta: {
+            fileStatus: fileRes.status,
+            chunks: fileRes.chunks,
+            dryRun: Boolean(options.dryRun),
+          },
+        });
+      }
 
       if (summary.failed > 0) {
         process.exit(1);

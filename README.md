@@ -172,6 +172,19 @@ cao -e "it's works very good"
 cao -x
 cao --clip -m pr
 
+# Local voice input: record from mic -> local Whisper transcription -> optimize & copy
+cao voice
+cao --voice -m pr
+cao voice --check                       # Check local recorder (ffmpeg/sox), Whisper CLI & log path
+cao voice --devices                     # List local microphones
+cao voice --add-vocab "Strata,Qwen"     # Add custom dev terms to Whisper initial prompt
+cao voice --add-fix "原厂=远端"          # Add a post-ASR homophone replacement rule
+
+# Runtime logs & data-driven tuning
+cao logs --stats                        # View latency, voice RTF, error rates & tuning hints
+cao logs --voice                        # Inspect raw ASR -> fixed -> optimized voice runs
+cao logs --errors --since 7d            # Filter errors from the past 7 days
+
 # Pipe via stdin / stdout (automatically outputs clean raw text when piped)
 echo "fix bug pls" | cao -m concise
 pbpaste | cao --raw | pbcopy
@@ -197,6 +210,7 @@ cao -m pr   # Start directly in PR / Code Review mode
 3. View the bilingual result (plus inline word-level diff when polishing English) — the optimized English is automatically copied to your clipboard
 4. For multi-paragraph text with blank lines, type `"""` to start/end a block or run `/edit` to open `$EDITOR`
 5. Use built-in **Slash Commands** directly in the REPL:
+   - `/voice [lang]` (or `/mic`) — record from microphone and transcribe offline with local Whisper (`whisper-cli` / `mlx_whisper` / `whisper`)
    - `/m [mode]` — list or switch preset (`translate`, `slack`, `pr`, `commit`, `email`, `professional`, `concise`, `grammar`, `senior_developer`, or custom prompt name)
    - `/v [text]` — generate 3 tone variants (Casual / Neutral / Formal), then `/1`, `/2`, `/3` to copy
    - `/why` — stream a concise Chinese explanation of why the phrasing improved

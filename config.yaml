@@ -77,3 +77,36 @@ features:
   enableCustomPrompts: true
   customPromptsPath: ~/.english-optimizer/prompts.json
   useYAMLPrompt: true # Enable YAML prompt configuration from prompt.yaml
+
+# Local voice input settings (offline Whisper CLI + ffmpeg/sox recording)
+voice:
+  # Local STT engine: 'auto' (prefers whisper-cli > mlx_whisper > whisper), 'whisper-cli', 'mlx_whisper', or 'whisper'
+  engine: 'auto'
+  # Local audio recorder: 'auto' (prefers ffmpeg > sox/rec), 'ffmpeg', or 'sox'
+  recorder: 'auto'
+  # Whisper model name (e.g. 'turbo', 'small', 'base') or path to a local ggml .bin file
+  model: 'turbo'
+  # Language hint: 'auto' for auto-detection, or ISO-639-1 code such as 'zh', 'en'
+  language: 'auto'
+  # Optional audio input device override (run `cao voice --devices` to list mics)
+  # device: ':default'
+  # Optional explicit ggml model file path (used by whisper-cli / whisper.cpp)
+  # modelPath: '~/.english-optimizer/models/ggml-large-v3-turbo.bin'
+  maxDurationSeconds: 120
+  # Optional custom Whisper initial prompt (omit to use built-in developer ZH/EN prompt; "" to disable)
+  # initialPrompt: ''
+  # Extra project/domain terms appended to Whisper's initial prompt (or run `cao voice --add-vocab "Strata,Qwen"`)
+  # vocabulary:
+  #   - Strata
+  #   - Qwen
+  # Post-ASR homophone replacement rules applied before LLM (or run `cao voice --add-fix "原厂=远端"`)
+  # replacements:
+  #   原厂: 远端
+  # Inform the LLM when input came from voice ASR so it can recover residual homophone errors
+  asrContextHint: true
+
+# Structured runtime logging (JSONL) for latency & voice ASR tuning (`cao logs --stats` / `cao logs --voice`)
+logging:
+  enabled: true
+  logPath: ~/.english-optimizer/logs/runtime.jsonl
+  maxSizeMb: 10

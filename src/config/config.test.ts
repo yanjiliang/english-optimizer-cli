@@ -49,6 +49,51 @@ describe('config', () => {
       expect(partial.features?.useYAMLPrompt).toBe(false);
     });
 
+    it('parses CAO_VOICE_* and CAO_LOG_* environment variables and expands paths', () => {
+      const partial = configFromEnv({
+        CAO_VOICE_ENGINE: 'whisper-cli',
+        CAO_VOICE_RECORDER: 'ffmpeg',
+        CAO_VOICE_MODEL: 'turbo',
+        CAO_VOICE_LANGUAGE: 'zh',
+        CAO_VOICE_DEVICE: ':1',
+        CAO_VOICE_MODEL_PATH: '~/.english-optimizer/models/ggml-large-v3-turbo.bin',
+        CAO_VOICE_MAX_DURATION: '90',
+        CAO_VOICE_INITIAL_PROMPT: 'Git, PR, dev',
+        CAO_VOICE_VOCABULARY: 'Strata, Qwen，Magpie',
+        CAO_VOICE_ASR_HINT: 'false',
+        CAO_ENABLE_LOGGING: 'true',
+        CAO_LOG_PATH: '~/.english-optimizer/logs/custom.jsonl',
+        CAO_LOG_MAX_SIZE_MB: '25',
+      });
+
+      expect(partial.voice).toEqual({
+        engine: 'whisper-cli',
+        recorder: 'ffmpeg',
+        model: 'turbo',
+        language: 'zh',
+        device: ':1',
+        modelPath: '~/.english-optimizer/models/ggml-large-v3-turbo.bin',
+        maxDurationSeconds: 90,
+        initialPrompt: 'Git, PR, dev',
+        vocabulary: ['Strata', 'Qwen', 'Magpie'],
+        asrContextHint: false,
+      });
+      expect(partial.logging).toEqual({
+        enabled: true,
+        logPath: '~/.english-optimizer/logs/custom.jsonl',
+        maxSizeMb: 25,
+      });
+
+      const cfg = parseConfig(partial);
+      expect(cfg.voice.modelPath).toBe(
+        join(homedir(), '.english-optimizer/models/ggml-large-v3-turbo.bin')
+      );
+      expect(cfg.voice.maxDurationSeconds).toBe(90);
+      expect(cfg.voice.asrContextHint).toBe(false);
+      expect(cfg.logging.logPath).toBe(join(homedir(), '.english-optimizer/logs/custom.jsonl'));
+      expect(cfg.logging.maxSizeMb).toBe(25);
+    });
+
     it('still supports legacy unprefixed env vars when CAO_* are unset', () => {
       const partial = configFromEnv({
         AI_PROVIDER: 'api',

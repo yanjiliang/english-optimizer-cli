@@ -5,6 +5,8 @@ import { tmpdir } from 'os';
 import { Readable } from 'stream';
 import { readStdin, resolveOneShotInput, runOneShot } from './oneshot';
 import { Optimizer } from './optimizer';
+import { RuntimeLogger } from '../logging/runtime-logger';
+import { VOICE_ASR_CONTEXT_HINT } from '../prompts/resolver';
 import { AIProvider, GenerateOptions, OptimizationMode } from '../types';
 
 function createBufferStream(isTTY: boolean) {
@@ -323,6 +325,50 @@ Could you confirm if we are deploying tomorrow?
         '[3] Formal: Could you confirm if we are deploying tomorrow?'
       );
       expect(rawErr.output).toBe('');
+    });
+
+    it('injects VOICE_ASR_CONTEXT_HINT when fromVoice is true and writes runtime log entry', async () => {
+      const provider = createStreamingMockProvider(['Push to remote and open a PR into dev.']);
+      const optimizer = new Optimizer(provider);
+      const stdout = createBufferStream(false);
+      const stderr = createBufferStream(false);
+      const runtimeLogger = new RuntimeLogger({
+        enabled: true,
+        logPath: join(tempDir, 'runtime.jsonl'),
+        maxSizeMb: 10,
+      });
+
+      await runOneShot({
+        text: '推送到原厂然后提交平安到大地分支',
+        optimizer,
+        mode: 'pr',
+        raw: true,
+        fromVoice: true,
+        inputSource: 'voice',
+        runId: 'voice-run-1',
+        runtimeLogger,
+        stdout,
+        stderr,
+      });
+
+      expect(provider.optimize).toHaveBeenCalledWith(
+        '推送到原厂然后提交平安到大地分支',
+        OptimizationMode.PR,
+        expect.objectContaining({
+          systemPrompt: expect.stringContaining(VOICE_ASR_CONTEXT_HINT),
+        })
+      );
+
+      const logs = runtimeLogger.readEntries();
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toMatchObject({
+        runId: 'voice-run-1',
+        event: 'optimize',
+        status: 'ok',
+        inputSource: 'voice',
+        mode: 'pr',
+        asrContextHintUsed: true,
+      });
     });
   });
 });

@@ -6,9 +6,15 @@ import dotenv from 'dotenv';
 import * as yaml from 'js-yaml';
 import {
   API_PROVIDERS,
+  VOICE_ENGINES,
+  VOICE_RECORDERS,
   type ApiProviderName,
   type CliConfigOverrides,
   type Config,
+  type LoggingConfig,
+  type VoiceConfig,
+  type VoiceEngineName,
+  type VoiceRecorderName,
 } from '../types';
 
 export const CONFIG_DIR = join(homedir(), '.english-optimizer');
@@ -89,6 +95,12 @@ export function sanitizeConfigForDisplay(config: Config): Config {
     },
     hotkeys: { ...config.hotkeys },
     features: { ...config.features },
+    voice: {
+      ...config.voice,
+      ...(config.voice.vocabulary ? { vocabulary: [...config.voice.vocabulary] } : {}),
+      ...(config.voice.replacements ? { replacements: { ...config.voice.replacements } } : {}),
+    },
+    logging: { ...config.logging },
   };
 }
 
@@ -118,6 +130,27 @@ const ConfigSchema = z.object({
     enableCustomPrompts: z.boolean(),
     customPromptsPath: z.string().transform(expandHome),
     useYAMLPrompt: z.boolean(),
+  }),
+  voice: z.object({
+    engine: z.enum(VOICE_ENGINES),
+    recorder: z.enum(VOICE_RECORDERS),
+    model: z.string().min(1),
+    language: z.string().min(1),
+    device: z.string().optional(),
+    modelPath: z
+      .string()
+      .transform((val) => (val.trim() ? expandHome(val.trim()) : undefined))
+      .optional(),
+    maxDurationSeconds: z.number().int().positive().max(600),
+    initialPrompt: z.string().optional(),
+    vocabulary: z.array(z.string()).optional(),
+    replacements: z.record(z.string(), z.string()).optional(),
+    asrContextHint: z.boolean(),
+  }),
+  logging: z.object({
+    enabled: z.boolean(),
+    logPath: z.string().min(1).transform(expandHome),
+    maxSizeMb: z.number().int().positive().max(500),
   }),
 });
 
@@ -151,6 +184,19 @@ export const DEFAULT_CONFIG: Config = {
     customPromptsPath: join(CONFIG_DIR, 'prompts.json'),
     useYAMLPrompt: true,
   },
+  voice: {
+    engine: 'auto',
+    recorder: 'auto',
+    model: 'turbo',
+    language: 'auto',
+    maxDurationSeconds: 120,
+    asrContextHint: true,
+  },
+  logging: {
+    enabled: true,
+    logPath: join(CONFIG_DIR, 'logs', 'runtime.jsonl'),
+    maxSizeMb: 10,
+  },
 };
 
 /** A config fragment as read from a file or the environment. */
@@ -162,6 +208,8 @@ export interface PartialConfig {
   };
   hotkeys?: Config['hotkeys'];
   features?: Partial<Config['features']>;
+  voice?: Partial<VoiceConfig>;
+  logging?: Partial<LoggingConfig>;
 }
 
 function parseBool(value: string | undefined): boolean | undefined {
@@ -248,6 +296,84 @@ export function configFromEnv(
     config.features = features;
   }
 
+  const voice: Partial<VoiceConfig> = {};
+  const voiceEngine = readNonEmpty('VOICE_ENGINE');
+  if (voiceEngine !== undefined) {
+    if ((VOICE_ENGINES as readonly string[]).includes(voiceEngine)) {
+      voice.engine = voiceEngine as VoiceEngineName;
+    } else {
+      console.warn(
+        `Ignoring ${ENV_PREFIX}VOICE_ENGINE="${voiceEngine}": expected ${VOICE_ENGINES.join(', ')}.`
+      );
+    }
+  }
+  const voiceRecorder = readNonEmpty('VOICE_RECORDER');
+  if (voiceRecorder !== undefined) {
+    if ((VOICE_RECORDERS as readonly string[]).includes(voiceRecorder)) {
+      voice.recorder = voiceRecorder as VoiceRecorderName;
+    } else {
+      console.warn(
+        `Ignoring ${ENV_PREFIX}VOICE_RECORDER="${voiceRecorder}": expected ${VOICE_RECORDERS.join(', ')}.`
+      );
+    }
+  }
+  const voiceModel = readNonEmpty('VOICE_MODEL');
+  const voiceLanguage = readNonEmpty('VOICE_LANGUAGE');
+  const voiceDevice = readNonEmpty('VOICE_DEVICE');
+  const voiceModelPath = readNonEmpty('VOICE_MODEL_PATH');
+  const voiceMaxDuration = readNonEmpty('VOICE_MAX_DURATION');
+  const voiceInitialPrompt = read('VOICE_INITIAL_PROMPT');
+  const voiceVocabulary = readNonEmpty('VOICE_VOCABULARY');
+  const voiceAsrHint = parseBool(read('VOICE_ASR_HINT'));
+  if (voiceModel !== undefined) voice.model = voiceModel;
+  if (voiceLanguage !== undefined) voice.language = voiceLanguage;
+  if (voiceDevice !== undefined) voice.device = voiceDevice;
+  if (voiceModelPath !== undefined) voice.modelPath = voiceModelPath;
+  if (voiceInitialPrompt !== undefined) voice.initialPrompt = voiceInitialPrompt.trim();
+  if (voiceVocabulary !== undefined) {
+    const terms = voiceVocabulary
+      .split(/[,，\n]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (terms.length > 0) {
+      voice.vocabulary = terms;
+    }
+  }
+  if (voiceAsrHint !== undefined) voice.asrContextHint = voiceAsrHint;
+  if (voiceMaxDuration !== undefined) {
+    const parsedDuration = Number.parseInt(voiceMaxDuration, 10);
+    if (Number.isInteger(parsedDuration) && parsedDuration > 0 && parsedDuration <= 600) {
+      voice.maxDurationSeconds = parsedDuration;
+    } else {
+      console.warn(
+        `Ignoring ${ENV_PREFIX}VOICE_MAX_DURATION="${voiceMaxDuration}": expected an integer between 1 and 600.`
+      );
+    }
+  }
+  if (Object.keys(voice).length > 0) {
+    config.voice = voice;
+  }
+
+  const logging: Partial<LoggingConfig> = {};
+  const enableLogging = parseBool(read('ENABLE_LOGGING'));
+  const logPath = readNonEmpty('LOG_PATH');
+  const logMaxSizeMb = readNonEmpty('LOG_MAX_SIZE_MB');
+  if (enableLogging !== undefined) logging.enabled = enableLogging;
+  if (logPath !== undefined) logging.logPath = logPath;
+  if (logMaxSizeMb !== undefined) {
+    const parsedSize = Number.parseInt(logMaxSizeMb, 10);
+    if (Number.isInteger(parsedSize) && parsedSize > 0 && parsedSize <= 500) {
+      logging.maxSizeMb = parsedSize;
+    } else {
+      console.warn(
+        `Ignoring ${ENV_PREFIX}LOG_MAX_SIZE_MB="${logMaxSizeMb}": expected an integer between 1 and 500.`
+      );
+    }
+  }
+  if (Object.keys(logging).length > 0) {
+    config.logging = logging;
+  }
+
   return config;
 }
 
@@ -302,6 +428,20 @@ export function mergePartialConfigs(...partials: PartialConfig[]): PartialConfig
     if (partial.features) {
       merged.features = { ...merged.features, ...stripUndefined(partial.features) };
     }
+    if (partial.voice) {
+      const mergedReplacements =
+        merged.voice?.replacements || partial.voice.replacements
+          ? mergeStringRecord(merged.voice?.replacements, partial.voice.replacements)
+          : undefined;
+      merged.voice = {
+        ...merged.voice,
+        ...stripUndefined(partial.voice),
+        ...(mergedReplacements !== undefined ? { replacements: mergedReplacements } : {}),
+      };
+    }
+    if (partial.logging) {
+      merged.logging = { ...merged.logging, ...stripUndefined(partial.logging) };
+    }
   }
 
   return merged;
@@ -316,6 +456,8 @@ export function mergeWithDefaults(partial: PartialConfig): Config {
     },
     hotkeys: mergeStringRecord(DEFAULT_CONFIG.hotkeys, partial.hotkeys),
     features: { ...DEFAULT_CONFIG.features, ...stripUndefined(partial.features) },
+    voice: { ...DEFAULT_CONFIG.voice, ...stripUndefined(partial.voice) },
+    logging: { ...DEFAULT_CONFIG.logging, ...stripUndefined(partial.logging) },
   };
 }
 

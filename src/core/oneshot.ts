@@ -2,9 +2,16 @@ import readline from 'readline';
 import { StringDecoder } from 'string_decoder';
 import chalk from 'chalk';
 import clipboardy from 'clipboardy';
-import { CustomPrompt, GenerateOptions, OptimizationResult, TextVariant } from '../types';
+import {
+  CustomPrompt,
+  GenerateOptions,
+  InputSource,
+  OptimizationResult,
+  TextVariant,
+} from '../types';
 import { Optimizer } from './optimizer';
-import { resolveModePrompt } from '../prompts/resolver';
+import { RuntimeLogger } from '../logging/runtime-logger';
+import { appendVoiceContextHint, resolveModePrompt } from '../prompts/resolver';
 import {
   buildExplainPrompts,
   buildVariantsPrompts,
@@ -47,6 +54,14 @@ export interface RunOneShotOptions {
   stdinIsTTY?: boolean;
   writeClipboard?: (text: string) => void;
   pickVariant?: (variants: TextVariant[]) => Promise<number | null>;
+  /** True when the input came from local voice ASR and should include homophone-recovery guidance. */
+  fromVoice?: boolean;
+  /** Origin of the input text for runtime telemetry. */
+  inputSource?: InputSource;
+  /** Optional structured runtime logger. */
+  runtimeLogger?: RuntimeLogger;
+  /** Correlation ID linking a voice_capture event to this optimization run. */
+  runId?: string;
 }
 
 /** Read all UTF-8 text from a readable stream (defaults to process.stdin). */
@@ -169,6 +184,10 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
   const stderr = options.stderr ?? process.stderr;
   const writeClipboard = options.writeClipboard ?? ((t: string) => clipboardy.writeSync(t));
   const stdinIsTTY = options.stdinIsTTY ?? Boolean(process.stdin.isTTY);
+  const logger = options.runtimeLogger;
+  const inputSource: InputSource = options.inputSource ?? (options.clip ? 'clip' : 'arg');
+  const asrHintUsed = Boolean(options.fromVoice);
+  const startedAt = Date.now();
 
   const isRaw = Boolean(options.raw || !stdout.isTTY);
   const shouldStream = Boolean((options.stream ?? true) && !isRaw);
@@ -179,12 +198,16 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
     promptPath: options.promptPath,
     yamlPromptPath: options.yamlPromptPath,
     customPrompts: options.customPrompts,
+    fromVoice: asrHintUsed,
   });
 
   // --- Variants branch (--variants / -v) ---
   if (options.variants) {
     const modeHint = options.mode ? resolved.displayName : undefined;
     const prompts = buildVariantsPrompts(options.text, modeHint);
+    const systemPrompt = asrHintUsed
+      ? appendVoiceContextHint(prompts.systemPrompt)
+      : prompts.systemPrompt;
     const spinner = new Spinner('Generating tone variants...', stderr);
     let rawOutput: string;
 
@@ -193,15 +216,48 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
     }
     try {
       rawOutput = await options.optimizer.generateRaw(prompts.userPrompt, {
-        systemPrompt: prompts.systemPrompt,
+        systemPrompt,
       });
+    } catch (error) {
+      logger?.log({
+        runId: options.runId,
+        level: 'error',
+        event: 'variants',
+        status: 'error',
+        inputSource,
+        mode: resolved.modeLabel,
+        provider: options.optimizer.provider.name,
+        model: options.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: options.text,
+        inputChars: options.text.length,
+        asrContextHintUsed: asrHintUsed,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
     } finally {
       spinner.stop();
     }
 
     const variants = parseVariantsResponse(rawOutput);
     if (variants.length === 0) {
-      throw new Error('Could not parse tone variants from model response.');
+      const errMsg = 'Could not parse tone variants from model response.';
+      logger?.log({
+        runId: options.runId,
+        level: 'error',
+        event: 'variants',
+        status: 'error',
+        inputSource,
+        mode: resolved.modeLabel,
+        provider: options.optimizer.provider.name,
+        model: options.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: options.text,
+        inputChars: options.text.length,
+        asrContextHintUsed: asrHintUsed,
+        error: errMsg,
+      });
+      throw new Error(errMsg);
     }
 
     if (isRaw) {
@@ -210,12 +266,34 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
       }
       const primary = variants[0];
       const result = options.optimizer.recordResult(options.text, primary.text, 'variants');
+      let copied = false;
       if (shouldCopy) {
-        const { copyFailed } = tryCopy(primary.text, writeClipboard);
-        if (copyFailed) {
+        const copyRes = tryCopy(primary.text, writeClipboard);
+        copied = copyRes.copied;
+        if (copyRes.copyFailed) {
           stderr.write('Warning: failed to copy result to clipboard.\n');
         }
       }
+      logger?.log({
+        runId: options.runId,
+        level: 'info',
+        event: 'variants',
+        status: 'ok',
+        inputSource,
+        mode: 'variants',
+        provider: result.provider,
+        model: result.model,
+        durationMs: Date.now() - startedAt,
+        input: result.original,
+        output: result.optimized,
+        inputChars: result.original.length,
+        outputChars: result.optimized.length,
+        streamed: false,
+        copied,
+        asrContextHintUsed: asrHintUsed,
+        historyId: result.historyId,
+        meta: { variantCount: variants.length },
+      });
       return result;
     }
 
@@ -231,6 +309,8 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
       }
     }
 
+    const llmDurationMs = Date.now() - startedAt;
+
     let selectedIndex: number | null = null;
     if (shouldCopy) {
       if (options.pickVariant) {
@@ -245,18 +325,41 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
     const chosen = selectedIndex !== null ? variants[selectedIndex] : variants[0];
     const result = options.optimizer.recordResult(options.text, chosen.text, 'variants');
 
+    let copied = false;
     const metaParts = [
       chalk.gray(`${spinner.elapsedSeconds()} · ${result.provider}/${result.model}`),
     ];
     if (shouldCopy && selectedIndex !== null) {
-      const { copied, copyFailed } = tryCopy(chosen.text, writeClipboard);
-      if (copied) {
+      const copyRes = tryCopy(chosen.text, writeClipboard);
+      copied = copyRes.copied;
+      if (copyRes.copied) {
         metaParts.push(chalk.green(`✓ Copied [${selectedIndex + 1}] ${chosen.tone} to clipboard`));
-      } else if (copyFailed) {
+      } else if (copyRes.copyFailed) {
         metaParts.push(chalk.yellow('⚠ Failed to copy to clipboard'));
       }
     }
     stderr.write(`\n${metaParts.join(chalk.gray('  │  '))}\n`);
+
+    logger?.log({
+      runId: options.runId,
+      level: 'info',
+      event: 'variants',
+      status: 'ok',
+      inputSource,
+      mode: 'variants',
+      provider: result.provider,
+      model: result.model,
+      durationMs: llmDurationMs,
+      input: result.original,
+      output: result.optimized,
+      inputChars: result.original.length,
+      outputChars: result.optimized.length,
+      streamed: false,
+      copied,
+      asrContextHintUsed: asrHintUsed,
+      historyId: result.historyId,
+      meta: { variantCount: variants.length, chosenTone: chosen.tone },
+    });
     return result;
   }
 
@@ -273,10 +376,28 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
       rawOutput = await options.optimizer.generateRaw(prompts.userPrompt, {
         systemPrompt: prompts.systemPrompt,
       });
+    } catch (error) {
+      logger?.log({
+        runId: options.runId,
+        level: 'error',
+        event: 'explain',
+        status: 'error',
+        inputSource,
+        mode: resolved.modeLabel,
+        provider: options.optimizer.provider.name,
+        model: options.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: options.text,
+        inputChars: options.text.length,
+        asrContextHintUsed: asrHintUsed,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
     } finally {
       spinner.stop();
     }
 
+    const durationMs = Date.now() - startedAt;
     const parsed = parseExplainResponse(rawOutput);
     const result = options.optimizer.recordResult(
       options.text,
@@ -319,19 +440,43 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
       stderr.write('Warning: failed to copy result to clipboard.\n');
     }
 
+    logger?.log({
+      runId: options.runId,
+      level: 'info',
+      event: 'explain',
+      status: 'ok',
+      inputSource,
+      mode: resolved.modeLabel,
+      provider: result.provider,
+      model: result.model,
+      durationMs,
+      input: result.original,
+      output: result.optimized,
+      inputChars: result.original.length,
+      outputChars: result.optimized.length,
+      streamed: false,
+      copied: copyStatus.copied,
+      asrContextHintUsed: asrHintUsed,
+      historyId: result.historyId,
+    });
+
     return result;
   }
 
   // --- Standard optimization path ---
   const execute = (genOptions?: GenerateOptions): Promise<OptimizationResult> => {
+    const effectiveGenOptions: GenerateOptions | undefined = asrHintUsed
+      ? { ...genOptions, systemPrompt: resolved.systemPrompt }
+      : genOptions;
+
     if (resolved.builtInMode) {
-      return options.optimizer.optimize(options.text, resolved.builtInMode, genOptions);
+      return options.optimizer.optimize(options.text, resolved.builtInMode, effectiveGenOptions);
     }
     if (resolved.customPrompt) {
       return options.optimizer.optimizeWithCustomPrompt(
         options.text,
         resolved.customPrompt,
-        genOptions
+        effectiveGenOptions
       );
     }
     return options.optimizer.generate(options.text, resolved.userPrompt, resolved.modeLabel, {
@@ -343,48 +488,69 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
   let result: OptimizationResult;
   const spinner = new Spinner('Optimizing...', stderr);
 
-  if (isRaw) {
-    result = await execute();
-    stdout.write(result.optimized + '\n');
-  } else {
-    let streamedAny = false;
-    let lastChunkEndedWithNewline = false;
-
-    const genOptions: GenerateOptions | undefined = shouldStream
-      ? {
-          onToken: (token: string) => {
-            if (!streamedAny) {
-              spinner.stop();
-              streamedAny = true;
-            }
-            stdout.write(chalk.white.bold(token));
-            lastChunkEndedWithNewline = token.endsWith('\n');
-          },
-        }
-      : undefined;
-
-    spinner.start();
-    try {
-      result = await execute(genOptions);
-    } finally {
-      spinner.stop();
-    }
-
-    if (streamedAny) {
-      if (!lastChunkEndedWithNewline) {
-        stdout.write('\n');
-      }
+  try {
+    if (isRaw) {
+      result = await execute();
+      stdout.write(result.optimized + '\n');
     } else {
-      stdout.write(chalk.white.bold(result.optimized) + '\n');
-    }
+      let streamedAny = false;
+      let lastChunkEndedWithNewline = false;
 
-    if (options.diff || shouldShowWordDiff(options.text, result.optimized)) {
-      stderr.write(
-        chalk.cyan('\n🔍 Changes:\n') + formatWordDiff(options.text, result.optimized) + '\n'
-      );
+      const genOptions: GenerateOptions | undefined = shouldStream
+        ? {
+            onToken: (token: string) => {
+              if (!streamedAny) {
+                spinner.stop();
+                streamedAny = true;
+              }
+              stdout.write(chalk.white.bold(token));
+              lastChunkEndedWithNewline = token.endsWith('\n');
+            },
+          }
+        : undefined;
+
+      spinner.start();
+      try {
+        result = await execute(genOptions);
+      } finally {
+        spinner.stop();
+      }
+
+      if (streamedAny) {
+        if (!lastChunkEndedWithNewline) {
+          stdout.write('\n');
+        }
+      } else {
+        stdout.write(chalk.white.bold(result.optimized) + '\n');
+      }
+
+      if (options.diff || shouldShowWordDiff(options.text, result.optimized)) {
+        stderr.write(
+          chalk.cyan('\n🔍 Changes:\n') + formatWordDiff(options.text, result.optimized) + '\n'
+        );
+      }
     }
+  } catch (error) {
+    logger?.log({
+      runId: options.runId,
+      level: 'error',
+      event: 'optimize',
+      status: 'error',
+      inputSource,
+      mode: resolved.modeLabel,
+      provider: options.optimizer.provider.name,
+      model: options.optimizer.provider.model,
+      durationMs: Date.now() - startedAt,
+      input: options.text,
+      inputChars: options.text.length,
+      streamed: shouldStream,
+      asrContextHintUsed: asrHintUsed,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
   }
 
+  const durationMs = Date.now() - startedAt;
   const copyStatus = shouldCopy
     ? tryCopy(result.optimized, writeClipboard)
     : { copied: false, copyFailed: false };
@@ -402,6 +568,26 @@ export async function runOneShot(options: RunOneShotOptions): Promise<Optimizati
   } else if (copyStatus.copyFailed) {
     stderr.write('Warning: failed to copy result to clipboard.\n');
   }
+
+  logger?.log({
+    runId: options.runId,
+    level: 'info',
+    event: 'optimize',
+    status: 'ok',
+    inputSource,
+    mode: resolved.modeLabel,
+    provider: result.provider,
+    model: result.model,
+    durationMs,
+    input: result.original,
+    output: result.optimized,
+    inputChars: result.original.length,
+    outputChars: result.optimized.length,
+    streamed: shouldStream,
+    copied: copyStatus.copied,
+    asrContextHintUsed: asrHintUsed,
+    historyId: result.historyId,
+  });
 
   return result;
 }

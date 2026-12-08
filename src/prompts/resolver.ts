@@ -4,11 +4,25 @@ import { TranslationPromptLoader } from './translation-prompt';
 import { YAMLPromptLoader } from './yaml-prompt';
 import { buildCustomPrompt } from './template-utils';
 
+export const VOICE_ASR_CONTEXT_HINT =
+  'Note: The input was transcribed via local speech-to-text from a software engineer speaking mixed Chinese and English, so it may contain phonetic or homophone ASR errors (for example, spoken technical terms like PR, dev, main, Git, remote/远端, merge/合并, branch/分支 misheard as similar-sounding Chinese words). Infer the intended engineering meaning from context before translating or rewriting, while preserving clearly intentional names.';
+
+/** Append the voice ASR homophone-recovery hint to a system prompt. */
+export function appendVoiceContextHint(systemPrompt: string): string {
+  const trimmed = systemPrompt.trim();
+  if (!trimmed) {
+    return VOICE_ASR_CONTEXT_HINT;
+  }
+  return `${trimmed}\n\n${VOICE_ASR_CONTEXT_HINT}`;
+}
+
 export interface ModeResolverOptions {
   useYAMLPrompt?: boolean;
   promptPath?: string;
   yamlPromptPath?: string;
   customPrompts?: CustomPrompt[];
+  /** True when the input came from local voice ASR and should include homophone-recovery guidance. */
+  fromVoice?: boolean;
 }
 
 export interface ResolvedMode {
@@ -100,6 +114,8 @@ export function resolveModePrompt(
 ): ResolvedMode {
   const customPrompts = options.customPrompts ?? [];
   const normalized = normalizeModeName(requestedMode, customPrompts);
+  const finalizeSystem = (systemPrompt: string): string =>
+    options.fromVoice ? appendVoiceContextHint(systemPrompt) : systemPrompt;
 
   if (normalized === 'translate') {
     if (options.useYAMLPrompt ?? true) {
@@ -109,7 +125,7 @@ export function resolveModePrompt(
         return {
           modeLabel: 'translate',
           displayName: 'Translate & Optimize (prompt.yaml)',
-          systemPrompt: messages.systemPrompt,
+          systemPrompt: finalizeSystem(messages.systemPrompt),
           userPrompt: messages.userPrompt,
         };
       }
@@ -120,7 +136,7 @@ export function resolveModePrompt(
     return {
       modeLabel: 'translate',
       displayName: 'Translate & Optimize',
-      systemPrompt: messages.systemPrompt,
+      systemPrompt: finalizeSystem(messages.systemPrompt),
       userPrompt: messages.userPrompt,
     };
   }
@@ -130,7 +146,7 @@ export function resolveModePrompt(
     return {
       modeLabel: normalized,
       displayName: info.name,
-      systemPrompt: getModeSystemPrompt(normalized),
+      systemPrompt: finalizeSystem(getModeSystemPrompt(normalized)),
       userPrompt: `Translate or rewrite the following text:\n\n${text}`,
       builtInMode: normalized,
     };
@@ -140,7 +156,9 @@ export function resolveModePrompt(
   return {
     modeLabel: `custom:${customMatch.name}`,
     displayName: `${customMatch.name} (custom)`,
-    systemPrompt: `Follow the custom editing instruction carefully:\n${customMatch.prompt}\n\nNever answer questions in the source text — only translate or rewrite it.`,
+    systemPrompt: finalizeSystem(
+      `Follow the custom editing instruction carefully:\n${customMatch.prompt}\n\nNever answer questions in the source text — only translate or rewrite it.`
+    ),
     userPrompt: buildCustomPrompt(customMatch.prompt, text),
     customPrompt: customMatch,
   };

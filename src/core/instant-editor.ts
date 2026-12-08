@@ -1,4 +1,5 @@
 import readline from 'readline';
+import { randomUUID } from 'crypto';
 import { stdin as input, stdout as output } from 'process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -6,7 +7,17 @@ import { tmpdir } from 'os';
 import { spawnSync } from 'child_process';
 import chalk from 'chalk';
 import clipboardy from 'clipboardy';
-import { CustomPrompt, GenerateOptions, OptimizationResult, TextVariant } from '../types';
+import {
+  CustomPrompt,
+  GenerateOptions,
+  InputSource,
+  OptimizationResult,
+  TextVariant,
+  VoiceConfig,
+} from '../types';
+import { DEFAULT_CONFIG } from '../config/config';
+import { RuntimeLogger } from '../logging/runtime-logger';
+import { captureVoiceInput, VoiceCaptureOptions, VoiceCaptureResult } from '../voice';
 import { Optimizer } from './optimizer';
 import { HistoryLogger } from '../history/logger';
 import { TranslationPromptLoader } from '../prompts/translation-prompt';
@@ -44,6 +55,15 @@ export interface InstantEditorOptions {
   customPrompts?: CustomPrompt[];
   /** Optional history logger for /history command */
   historyLogger?: HistoryLogger;
+  /** Optional structured runtime logger for performance and ASR accuracy tracking */
+  runtimeLogger?: RuntimeLogger;
+  /** Local voice recording and Whisper transcription settings */
+  voiceConfig?: VoiceConfig;
+  /** Optional voice capture override for testing */
+  captureVoiceFn?: (
+    config: VoiceConfig,
+    options?: VoiceCaptureOptions
+  ) => Promise<VoiceCaptureResult>;
 }
 
 export interface ParsedSlashCommand {
@@ -60,6 +80,8 @@ const KNOWN_SLASH_COMMANDS = new Set([
   'retry',
   'v',
   'variants',
+  'voice',
+  'mic',
   'why',
   'diff',
   'copy',
@@ -106,6 +128,7 @@ export class InstantEditor {
   private promptLoader: TranslationPromptLoader;
   private yamlPromptLoader?: YAMLPromptLoader;
   private historyLogger?: HistoryLogger;
+  private runtimeLogger?: RuntimeLogger;
   private customPrompts: CustomPrompt[];
   private rl: readline.Interface;
   private pendingLines: string[] = [];
@@ -114,11 +137,18 @@ export class InstantEditor {
   private lastOriginal?: string;
   private lastOptimized?: string;
   private lastHistoryId?: string;
+  private lastInputSource: InputSource = 'repl';
+  private lastFromVoice = false;
   private lastVariants: TextVariant[] = [];
   private stream: boolean;
   private autoCopy: boolean;
   private useYAMLPrompt: boolean;
   private promptPath?: string;
+  private voiceConfig: VoiceConfig;
+  private captureVoiceFn: (
+    config: VoiceConfig,
+    options?: VoiceCaptureOptions
+  ) => Promise<VoiceCaptureResult>;
   private lineQueue: Promise<void> = Promise.resolve();
 
   constructor(optimizer: Optimizer, options: InstantEditorOptions = {}) {
@@ -127,10 +157,13 @@ export class InstantEditor {
     this.useYAMLPrompt = options.useYAMLPrompt ?? true;
     this.promptLoader = new TranslationPromptLoader(options.promptPath);
     this.historyLogger = options.historyLogger;
+    this.runtimeLogger = options.runtimeLogger;
     this.customPrompts = options.customPrompts ?? [];
     this.stream = options.stream ?? true;
     this.autoCopy = options.autoCopy ?? true;
     this.activeMode = normalizeModeName(options.initialMode, this.customPrompts);
+    this.voiceConfig = options.voiceConfig ?? DEFAULT_CONFIG.voice;
+    this.captureVoiceFn = options.captureVoiceFn ?? captureVoiceInput;
 
     if (this.useYAMLPrompt) {
       const yamlPromptLoader = new YAMLPromptLoader();
@@ -142,12 +175,39 @@ export class InstantEditor {
       }
     }
 
-    this.rl = readline.createInterface({
+    this.rl = this.createReadline();
+  }
+
+  private createReadline(): readline.Interface {
+    return readline.createInterface({
       input,
       output,
       terminal: true,
       prompt: this.formatPrompt(),
     });
+  }
+
+  private bindReadlineEvents(rl: readline.Interface): void {
+    rl.on('line', (line) => {
+      this.lineQueue = this.lineQueue
+        .then(() => this.handleLine(line))
+        .catch((error) => {
+          displayError(error as Error);
+          this.refreshPrompt();
+        });
+    });
+
+    rl.on('SIGINT', () => {
+      console.log('\n\n' + chalk.gray('─'.repeat(60)));
+      console.log(chalk.cyan('\n👋 Goodbye!\n'));
+      this.close();
+      process.exit(0);
+    });
+  }
+
+  private reattachReadline(): void {
+    this.rl = this.createReadline();
+    this.bindReadlineEvents(this.rl);
   }
 
   private formatPrompt(): string {
@@ -171,23 +231,8 @@ export class InstantEditor {
 
     console.log(chalk.cyan('\n✨ Ready! Start typing or run /help for commands...\n'));
 
+    this.bindReadlineEvents(this.rl);
     this.refreshPrompt();
-
-    this.rl.on('line', (line) => {
-      this.lineQueue = this.lineQueue
-        .then(() => this.handleLine(line))
-        .catch((error) => {
-          displayError(error as Error);
-          this.refreshPrompt();
-        });
-    });
-
-    this.rl.on('SIGINT', () => {
-      console.log('\n\n' + chalk.gray('─'.repeat(60)));
-      console.log(chalk.cyan('\n👋 Goodbye!\n'));
-      this.close();
-      process.exit(0);
-    });
   }
 
   private async handleLine(line: string): Promise<void> {
@@ -286,7 +331,11 @@ export class InstantEditor {
           this.refreshPrompt();
           return;
         }
-        await this.optimizeText(this.lastOriginal);
+        await this.optimizeText(this.lastOriginal, {
+          inputSource: this.lastInputSource,
+          fromVoice: this.lastFromVoice,
+          retry: true,
+        });
         return;
 
       case 'v':
@@ -342,6 +391,11 @@ export class InstantEditor {
 
       case 'edit':
         await this.openExternalEditor();
+        return;
+
+      case 'voice':
+      case 'mic':
+        await this.handleVoiceCommand(args);
         return;
 
       case 'star':
@@ -428,8 +482,20 @@ export class InstantEditor {
     await this.optimizeText(fullText);
   }
 
-  private async optimizeText(fullText: string): Promise<void> {
+  private async optimizeText(
+    fullText: string,
+    context: {
+      inputSource?: InputSource;
+      fromVoice?: boolean;
+      runId?: string;
+      retry?: boolean;
+    } = {}
+  ): Promise<void> {
     const spinner = new Spinner('Translating and optimizing...', output);
+    const inputSource: InputSource = context.inputSource ?? 'repl';
+    const fromVoice = Boolean(context.fromVoice);
+    const startedAt = Date.now();
+    let modeLabel = this.activeMode;
 
     try {
       const resolved = resolveModePrompt(this.activeMode, fullText, {
@@ -437,7 +503,9 @@ export class InstantEditor {
         promptPath: this.promptPath,
         yamlPromptPath: this.yamlPromptLoader?.getPromptPath(),
         customPrompts: this.customPrompts,
+        fromVoice,
       });
+      modeLabel = resolved.modeLabel;
 
       let streamedAny = false;
       let lastChunkEndedWithNewline = false;
@@ -455,18 +523,21 @@ export class InstantEditor {
             },
           }
         : undefined;
+      const effectiveGenOptions: GenerateOptions | undefined = fromVoice
+        ? { ...genOptions, systemPrompt: resolved.systemPrompt }
+        : genOptions;
 
       console.log();
       spinner.start();
 
       let result: OptimizationResult;
       if (resolved.builtInMode) {
-        result = await this.optimizer.optimize(fullText, resolved.builtInMode, genOptions);
+        result = await this.optimizer.optimize(fullText, resolved.builtInMode, effectiveGenOptions);
       } else if (resolved.customPrompt) {
         result = await this.optimizer.optimizeWithCustomPrompt(
           fullText,
           resolved.customPrompt,
-          genOptions
+          effectiveGenOptions
         );
       } else {
         result = await this.optimizer.generate(fullText, resolved.userPrompt, resolved.modeLabel, {
@@ -475,10 +546,13 @@ export class InstantEditor {
         });
       }
       spinner.stop();
+      const durationMs = Date.now() - startedAt;
 
       this.lastOriginal = result.original;
       this.lastOptimized = result.optimized;
       this.lastHistoryId = result.historyId;
+      this.lastInputSource = inputSource;
+      this.lastFromVoice = fromVoice;
       this.lastVariants = [];
 
       const meta = `${spinner.elapsedSeconds()} · ${result.provider}/${result.model}`;
@@ -491,6 +565,27 @@ export class InstantEditor {
         this.displayBilingualResult(result.original, result.optimized, meta, resolved.displayName);
       }
 
+      this.runtimeLogger?.log({
+        runId: context.runId,
+        level: 'info',
+        event: 'optimize',
+        status: 'ok',
+        inputSource,
+        mode: result.mode,
+        provider: result.provider,
+        model: result.model,
+        durationMs,
+        input: result.original,
+        output: result.optimized,
+        inputChars: result.original.length,
+        outputChars: result.optimized.length,
+        streamed: this.stream,
+        copied: this.autoCopy,
+        asrContextHintUsed: fromVoice,
+        historyId: result.historyId,
+        ...(context.retry ? { meta: { retry: true } } : {}),
+      });
+
       console.log(
         chalk.gray(
           '  Tip: /why explain · /v variants · /shorter · /softer · /star save · /m <mode>\n'
@@ -499,6 +594,23 @@ export class InstantEditor {
       this.refreshPrompt();
     } catch (error) {
       spinner.stop();
+      this.runtimeLogger?.log({
+        runId: context.runId,
+        level: 'error',
+        event: 'optimize',
+        status: 'error',
+        inputSource,
+        mode: modeLabel,
+        provider: this.optimizer.provider.name,
+        model: this.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: fullText,
+        inputChars: fullText.length,
+        streamed: this.stream,
+        asrContextHintUsed: fromVoice,
+        error: error instanceof Error ? error.message : String(error),
+        ...(context.retry ? { meta: { retry: true } } : {}),
+      });
       displayError(error as Error);
       console.log(chalk.cyan('\nContinue typing...\n'));
       this.refreshPrompt();
@@ -515,6 +627,7 @@ export class InstantEditor {
     const previous = this.lastOptimized;
     const prompts = buildRefinePrompts(previous, kind, this.lastOriginal);
     const spinner = new Spinner(`Refining (${kind})...`, output);
+    const startedAt = Date.now();
 
     try {
       let streamedAny = false;
@@ -546,6 +659,7 @@ export class InstantEditor {
         genOptions
       );
       spinner.stop();
+      const durationMs = Date.now() - startedAt;
 
       this.lastOptimized = result.optimized;
       this.lastHistoryId = result.historyId;
@@ -560,9 +674,42 @@ export class InstantEditor {
         this.displayBilingualResult(previous, result.optimized, meta, `Refine (${kind})`);
       }
 
+      this.runtimeLogger?.log({
+        level: 'info',
+        event: 'refine',
+        status: 'ok',
+        inputSource: this.lastInputSource,
+        mode: `refine:${kind}`,
+        provider: result.provider,
+        model: result.model,
+        durationMs,
+        input: previous,
+        output: result.optimized,
+        inputChars: previous.length,
+        outputChars: result.optimized.length,
+        streamed: this.stream,
+        copied: this.autoCopy,
+        historyId: result.historyId,
+        meta: { refineKind: kind },
+      });
+
       this.refreshPrompt();
     } catch (error) {
       spinner.stop();
+      this.runtimeLogger?.log({
+        level: 'error',
+        event: 'refine',
+        status: 'error',
+        inputSource: this.lastInputSource,
+        mode: `refine:${kind}`,
+        provider: this.optimizer.provider.name,
+        model: this.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: previous,
+        inputChars: previous.length,
+        error: error instanceof Error ? error.message : String(error),
+        meta: { refineKind: kind },
+      });
       displayError(error as Error);
       this.refreshPrompt();
     }
@@ -572,6 +719,7 @@ export class InstantEditor {
     const modeHint = this.activeMode !== 'translate' ? this.activeMode : undefined;
     const prompts = buildVariantsPrompts(text, modeHint);
     const spinner = new Spinner('Generating tone variants...', output);
+    const startedAt = Date.now();
 
     try {
       console.log();
@@ -580,10 +728,25 @@ export class InstantEditor {
         systemPrompt: prompts.systemPrompt,
       });
       spinner.stop();
+      const durationMs = Date.now() - startedAt;
 
       const variants = parseVariantsResponse(raw);
       if (variants.length === 0) {
-        displayError('Could not parse tone variants from model response.');
+        const errMsg = 'Could not parse tone variants from model response.';
+        this.runtimeLogger?.log({
+          level: 'error',
+          event: 'variants',
+          status: 'error',
+          inputSource: 'repl',
+          mode: 'variants',
+          provider: this.optimizer.provider.name,
+          model: this.optimizer.provider.model,
+          durationMs,
+          input: text,
+          inputChars: text.length,
+          error: errMsg,
+        });
+        displayError(errMsg);
         this.refreshPrompt();
         return;
       }
@@ -591,6 +754,8 @@ export class InstantEditor {
       this.lastOriginal = text;
       this.lastVariants = variants;
       this.lastOptimized = variants[0].text;
+      this.lastInputSource = 'repl';
+      this.lastFromVoice = false;
       const recorded = this.optimizer.recordResult(text, variants[0].text, 'variants');
       this.lastHistoryId = recorded.historyId;
 
@@ -601,10 +766,43 @@ export class InstantEditor {
       if (this.autoCopy) {
         this.copyToClipboard(variants[0].text, `[1] ${variants[0].tone}`);
       }
+
+      this.runtimeLogger?.log({
+        level: 'info',
+        event: 'variants',
+        status: 'ok',
+        inputSource: 'repl',
+        mode: 'variants',
+        provider: recorded.provider,
+        model: recorded.model,
+        durationMs,
+        input: text,
+        output: variants[0].text,
+        inputChars: text.length,
+        outputChars: variants[0].text.length,
+        streamed: false,
+        copied: this.autoCopy,
+        historyId: recorded.historyId,
+        meta: { variantCount: variants.length },
+      });
+
       console.log(chalk.gray('  Type /1, /2, or /3 to copy another version.\n'));
       this.refreshPrompt();
     } catch (error) {
       spinner.stop();
+      this.runtimeLogger?.log({
+        level: 'error',
+        event: 'variants',
+        status: 'error',
+        inputSource: 'repl',
+        mode: 'variants',
+        provider: this.optimizer.provider.name,
+        model: this.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: text,
+        inputChars: text.length,
+        error: error instanceof Error ? error.message : String(error),
+      });
       displayError(error as Error);
       this.refreshPrompt();
     }
@@ -619,6 +817,7 @@ export class InstantEditor {
 
     const prompts = buildWhyPrompts(this.lastOriginal, this.lastOptimized);
     const spinner = new Spinner('Analyzing improvements...', output);
+    const startedAt = Date.now();
 
     try {
       let streamedAny = false;
@@ -655,9 +854,39 @@ export class InstantEditor {
         console.log(chalk.cyan('\n💡 Why / 改进要点:\n'));
         console.log(chalk.gray(explanation) + '\n');
       }
+
+      this.runtimeLogger?.log({
+        level: 'info',
+        event: 'explain',
+        status: 'ok',
+        inputSource: this.lastInputSource,
+        mode: this.activeMode,
+        provider: this.optimizer.provider.name,
+        model: this.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: this.lastOriginal,
+        output: explanation,
+        inputChars: this.lastOriginal.length,
+        outputChars: explanation.length,
+        streamed: this.stream,
+      });
+
       this.refreshPrompt();
     } catch (error) {
       spinner.stop();
+      this.runtimeLogger?.log({
+        level: 'error',
+        event: 'explain',
+        status: 'error',
+        inputSource: this.lastInputSource,
+        mode: this.activeMode,
+        provider: this.optimizer.provider.name,
+        model: this.optimizer.provider.model,
+        durationMs: Date.now() - startedAt,
+        input: this.lastOriginal,
+        inputChars: this.lastOriginal.length,
+        error: error instanceof Error ? error.message : String(error),
+      });
       displayError(error as Error);
       this.refreshPrompt();
     }
@@ -694,10 +923,67 @@ export class InstantEditor {
         return;
       }
 
-      await this.optimizeText(content);
+      await this.optimizeText(content, { inputSource: 'editor' });
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  }
+
+  private async handleVoiceCommand(args: string): Promise<void> {
+    const languageOverride = args.trim();
+    const effectiveConfig: VoiceConfig = languageOverride
+      ? { ...this.voiceConfig, language: languageOverride }
+      : this.voiceConfig;
+    const runId = randomUUID();
+
+    this.rl.close();
+    let captureResult: VoiceCaptureResult | undefined;
+    try {
+      console.log();
+      captureResult = await this.captureVoiceFn(effectiveConfig, {
+        stderr: output,
+        stdin: input,
+        runtimeLogger: this.runtimeLogger,
+        runId,
+      });
+    } catch (error) {
+      this.reattachReadline();
+      displayError(error as Error);
+      console.log();
+      this.refreshPrompt();
+      return;
+    }
+
+    this.reattachReadline();
+
+    if (captureResult.cancelled) {
+      displayInfo('Voice recording cancelled.');
+      this.refreshPrompt();
+      return;
+    }
+
+    if (!captureResult.text) {
+      displayInfo(
+        'No speech detected. Try speaking again or check your microphone with "cao voice --devices".'
+      );
+      this.refreshPrompt();
+      return;
+    }
+
+    const meta = `${captureResult.engine}/${captureResult.model} · ${(
+      captureResult.transcribeMs / 1000
+    ).toFixed(1)}s`;
+    console.log(chalk.cyan(`🎙️  Recognized (${meta}): `) + chalk.white(captureResult.text));
+    if (captureResult.replacementsApplied && captureResult.replacementsApplied.length > 0) {
+      const applied = captureResult.replacementsApplied.map((r) => `${r.from}→${r.to}`).join(', ');
+      console.log(chalk.gray(`  ↳ Applied ASR fixes: ${applied}`));
+    }
+    this.pendingLines = [];
+    await this.optimizeText(captureResult.text, {
+      inputSource: 'voice',
+      fromVoice: effectiveConfig.asrContextHint,
+      runId,
+    });
   }
 
   private handleStarCommand(forceState?: boolean): void {
@@ -821,6 +1107,8 @@ export class InstantEditor {
     );
     console.log(
       chalk.gray('3. 快捷指令：') +
+        chalk.cyan('/voice') +
+        chalk.gray(' 语音 · ') +
         chalk.cyan('/m pr') +
         chalk.gray(' 切场景 · ') +
         chalk.cyan('/v') +
@@ -840,6 +1128,7 @@ export class InstantEditor {
   private displaySlashHelp(): void {
     console.log(chalk.cyan('\n📖 Slash Commands / 快捷指令:\n'));
     const rows: Array<[string, string]> = [
+      ['/voice [lang]', 'Record from microphone & transcribe locally (alias: /mic)'],
       ['/m [mode]', 'List or switch preset (translate, slack, pr, commit, email, ...)'],
       ['/r, /retry', 'Re-run optimization on the last input'],
       ['/v [text]', 'Generate 3 tone variants (Casual / Neutral / Formal)'],

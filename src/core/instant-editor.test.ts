@@ -7,6 +7,9 @@ describe('parseSlashCommand', () => {
     expect(parseSlashCommand('/m pr')).toEqual({ command: 'm', args: 'pr' });
     expect(parseSlashCommand('  /MODE  commit  ')).toEqual({ command: 'mode', args: 'commit' });
     expect(parseSlashCommand('/v 明天能上线吗')).toEqual({ command: 'v', args: '明天能上线吗' });
+    expect(parseSlashCommand('/voice')).toEqual({ command: 'voice', args: '' });
+    expect(parseSlashCommand('/voice zh')).toEqual({ command: 'voice', args: 'zh' });
+    expect(parseSlashCommand('/mic en')).toEqual({ command: 'mic', args: 'en' });
     expect(parseSlashCommand('/shorter')).toEqual({ command: 'shorter', args: '' });
     expect(parseSlashCommand('/softer')).toEqual({ command: 'softer', args: '' });
     expect(parseSlashCommand('/why')).toEqual({ command: 'why', args: '' });
