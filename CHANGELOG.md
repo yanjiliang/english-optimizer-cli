@@ -1,9 +1,31 @@
 # Changelog
 
-All notable changes to **English Optimizer CLI** will be documented in this file.
+All notable changes to **UMic** (macOS App & English Optimizer CLI) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [umic-v0.1.0] - 2026-12-08
+
+First public release of **UMic for macOS** alongside local offline CLI voice input, structured runtime logging, and the `https://umic.io` download page.
+
+### Added
+
+- **UMic Native macOS Menu Bar App (`macos-app/`)**
+  - Global push-to-talk hotkey (Right `⌥ Option` hold, plus `Fn` hold and `⌥ + Space` toggle) with `Esc` cancel and auto-paste at cursor.
+  - Audio front-end conditioning with CoreAudio mic selection, configurable tail buffer (`180ms` default), dead-silence trimming, peak normalization, and silence short-circuiting.
+  - Pluggable STT backends switchable live in the **Models** tab: local **SenseVoiceSmall** (ONNX / `sherpa-onnx`), local **`whisper.cpp` Metal GPU** (`whisper-server`), local Python Whisper, and any OpenAI-compatible HTTP `/audio/transcriptions` API.
+  - Pluggable LLM backends (OpenAI-compatible APIs & Ollama) with KV-cache friendly static System Prompts, Fast No-Thinking mode, native US remote-team conversational tuning, multi-monitor floating HUD, and automatic tone detection by active app.
+  - Universal macOS release packaging (`macos-app/scripts/package-release.sh`) and automated GitHub Actions release workflow (`.github/workflows/release-macos.yml`) publishing `.dmg`, `.zip`, and `SHA256SUMS.txt`.
+- **CLI Local Offline Voice Input & Runtime Logging (`src/voice/`, `src/logging/`)**
+  - Added `cao voice` and REPL `/voice` (`/mic`) with local `ffmpeg`/`sox` recording, offline Whisper CLI transcription (`whisper-cli` / `mlx_whisper` / `whisper`), `--check`, `--devices`, `--add-vocab`, and `--add-fix` post-ASR replacement rules.
+  - Added shared JSONL runtime logging (`~/.english-optimizer/logs/runtime.jsonl`) with `cao logs --stats`, `--voice`, and `--errors`.
+- **Landing & Download Page (`docs/` → `https://umic.io`)**
+  - Added bilingual GitHub Pages landing & installer download site wired to GitHub Releases API and automated deployment (`.github/workflows/pages.yml`).
+
+### Changed
+
+- Renamed GitHub repository from `yanjiliang/english-optimizer-cli` to `yanjiliang/umic` (npm package name remains `english-optimizer-cli` for backward compatibility).
 
 ## [2.0.0] - 2026-11-26
 

@@ -83,12 +83,13 @@ Provide ONLY the translated/optimized English text, nothing else.
 
 ### 查看当前提示词
 ```bash
-npm start -- prompt --show
+cao prompt --show
+# 或源码运行：npm start -- prompt --show
 ```
 
 ### 编辑提示词文件
 ```bash
-npm start -- prompt --edit
+cao prompt --edit
 # 或直接编辑
 code ~/.english-optimizer/translation-prompt.txt
 ```

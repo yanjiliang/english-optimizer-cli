@@ -1,8 +1,8 @@
 # UMic — Native macOS Menu Bar Voice-to-English App
 
-**[Download Page (umic.io)](https://umic.io)** · **[GitHub Releases](https://github.com/yanjiliang/umic/releases)**
+**[Download Page (umic.io)](https://umic.io)** · **[GitHub Releases](https://github.com/yanjiliang/umic/releases)** · **[Main README](../README.md)** · **[中文文档](../README.zh-CN.md)**
 
-A lightweight native SwiftUI menu bar app for `english-optimizer-cli` with **pluggable local & remote STT and LLM services**. Hold a global hotkey in any app (Slack, GitHub PR, Cursor, Mail, Terminal), speak Chinese or mixed Chinese/English, and release to get natural engineering English pasted directly at your cursor.
+A lightweight native SwiftUI menu bar app for **UMic** (`macOS 13+`, Universal Binary for Apple Silicon & Intel) with **pluggable local & remote STT and LLM services**. Hold a global hotkey in any app (Slack, GitHub PR, Cursor, Mail, Terminal), speak Chinese or mixed Chinese/English, and release to get natural remote-team engineering English pasted directly at your cursor.
 
 ## Features
 
@@ -14,10 +14,22 @@ A lightweight native SwiftUI menu bar app for `english-optimizer-cli` with **plu
   - **OpenAI Whisper (Local Python)**: Persistent warm worker fallback with beam search.
   - **OpenAI-Compatible HTTP API**: Connect any local or cloud `/audio/transcriptions` endpoint (Groq, SiliconFlow, OpenAI, `mlx-audio`, `faster-whisper-server`, etc.).
 - **Pluggable LLM Services** (editable in **Models** tab, synced with `~/.english-optimizer/config.json`):
-  - **OpenAI-Compatible API** (Strata, vLLM, LM Studio, OpenAI, DeepSeek, Groq) and **Ollama**.
-  - **KV-Cache Friendly Context Injection**: Static System Prompt maximizes local KV cache hits (~200ms on Strata) while passing active App, Window Title, and glossary terms in the User Message for Mandarin Pinyin/homophone recovery.
+  - **OpenAI-Compatible API** (Strata, vLLM, LM Studio, OpenAI, DeepSeek, Groq, OpenRouter, etc.) and **Ollama**.
+  - **Native Remote-Team Tone & Fast Mode**: Tuned for casual, spoken US engineering English with optional Fast No-Thinking mode and KV-cache friendly static System Prompt (~200ms on local Strata), passing active App, Window Title, and glossary terms in the User Message for Mandarin Pinyin/homophone recovery.
 - **Multi-Monitor Floating HUD & Auto Tone**: Locks to the active focused-window monitor and switches tone for Slack/Feishu/Teams (`slack`), GitHub/GitLab PRs (`pr`), Mail/Gmail (`email`), or IDE/Terminal (`translate`).
-- **Shared History & Runtime Logs**: Writes directly to `~/.english-optimizer/config.json`, `history.json`, and `logs/runtime.jsonl`.
+- **Shared CLI State**: Shares `~/.english-optimizer/config.json`, `history.json`, and `logs/runtime.jsonl` with the `cao` / `eopt` CLI.
+
+## Download & Install (Prebuilt Universal App)
+
+1. Download the latest **`UMic-<version>-macos-universal.dmg`** (or `.zip`) from **[umic.io](https://umic.io)** or **[GitHub Releases](https://github.com/yanjiliang/umic/releases)**.
+2. Open the DMG and drag **UMic.app** into **Applications**.
+3. On first launch (unsigned open-source build), clear macOS Gatekeeper quarantine if prompted:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/UMic.app
+   ```
+
+4. Launch **UMic**, grant **Microphone** and **Accessibility** permissions, then select your local or cloud STT & LLM services in the **Models** tab.
 
 ## Setup Local Pluggable STT Backends
 
@@ -38,9 +50,18 @@ A lightweight native SwiftUI menu bar app for `english-optimizer-cli` with **plu
 ## Build & Install
 
 ```bash
-cd macos-app
+git clone https://github.com/yanjiliang/umic.git
+cd umic/macos-app
+swift test
 ./scripts/build-app.sh --install
 open /Applications/UMic.app
+```
+
+To package a Universal `.dmg`, `.zip`, and `SHA256SUMS.txt` locally:
+
+```bash
+cd macos-app
+./scripts/package-release.sh --version 0.1.0 --arch universal
 ```
 
 You can also enable **Launch at Login** in the `Settings` tab so UMic starts automatically and keeps your chosen STT engine warm.

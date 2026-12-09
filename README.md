@@ -1,24 +1,27 @@
-# English Optimizer CLI
+# UMic — macOS Voice-to-English App & CLI Optimizer
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [Changelog](CHANGELOG.md) | [macOS App (UMic)](https://umic.io) | [Sponsors](#sponsors--api-partners)
+[English](README.md) | [简体中文](README.zh-CN.md) | [macOS App (UMic)](macos-app/README.md) | [Download (umic.io)](https://umic.io) | [Changelog](CHANGELOG.md) | [Sponsors](#sponsors--api-partners)
 
-A powerful CLI tool to help non-native English speakers translate and optimize their writing using AI. Type Chinese or English in interactive mode to get idiomatic English automatically copied to your clipboard, or switch to `--classic` mode for single-key style hotkeys!
+**UMic** helps software engineers turn Chinese or rough English into natural, idiomatic workplace English — either by **holding a global hotkey on macOS to speak and paste directly at your cursor**, or right from your terminal via the **`cao` / `eopt` CLI** (published on npm as `english-optimizer-cli`).
 
-> **macOS Menu Bar App (`UMic`)**: Prefer holding a global hotkey to speak Chinese and paste native English straight at your cursor? Download the Universal macOS `.dmg` from **[umic.io](https://umic.io)** or [GitHub Releases](https://github.com/yanjiliang/umic/releases) (see [macos-app/README.md](macos-app/README.md)).
+> **Download UMic for macOS (Universal: Apple Silicon + Intel, macOS 13+)**: Grab the ready-to-use `.dmg` or `.zip` from **[umic.io](https://umic.io)** or **[GitHub Releases](https://github.com/yanjiliang/umic/releases)**. See [macos-app/README.md](macos-app/README.md) for local STT setup and source builds.
 
 ## Features
 
-- ⚡ **One-Shot, Pipe & Clipboard Mode** - Optimize directly from args (`cao "..."` or `eopt "..."`), stdin pipes, or clipboard (`cao -x`) with live streaming output
-- 🎯 **Instant Mode (Default)** - Interactive REPL with slash commands (`/m`, `/v`, `/why`, `/shorter`, `/softer`, `/star`, `/edit`), multi-paragraph `"""` blocks, and inline word-level diffs
-- ⌨️ **Classic Mode (`--classic`)** - Choose optimization styles on the fly with configurable single-key hotkeys
-- 🤖 **Multiple AI Backends** - Local Ollama or cloud APIs (OpenAI, GLM, DeepSeek, Qwen, Moonshot, OpenRouter, Gemini, or custom OpenAI-compatible endpoints)
-- 📝 **Developer Presets & Tone Variants** - Built-in `slack`, `pr`, `commit`, `email`, `professional`, `concise`, `grammar`, `senior_developer`, plus `-v/--variants` and `-e/--explain`
-- 📄 **Markdown-Safe Batch Optimization** - Preserves YAML frontmatter, fenced code blocks, and inline code spans, chunks long files automatically, and supports `--dry-run` diff preview
-- ⭐ **History & Personal Phrasebook** - Search, star, copy, clear, and export saved expressions to Markdown or JSON
-- 🔧 **Custom Prompts Management** - Manage `prompt.yaml`, `translation-prompt.txt`, and `prompts.json` right from the CLI (`cao prompts add/show/remove`)
-- 🐋 **Docker Support** - Easy setup with Ollama in Docker
+- 🎙️ **UMic macOS Menu Bar App** — Hold Right `⌥ Option` (or `Fn` / `⌥ + Space`) in Slack, GitHub, Cursor, Mail, or Terminal to speak Chinese or mixed tech speech and paste native English at your cursor, with pluggable local STT (**SenseVoiceSmall** ~85ms, **`whisper.cpp` Metal GPU** ~350ms, OpenAI Whisper) or HTTP STT, pluggable local/cloud LLMs, KV-cache friendly context injection, multi-monitor floating HUD, and automatic tone detection by active app
+- 🗣️ **Local Offline Voice Input (CLI)** — Run `cao voice` or `/voice` in the REPL using local `ffmpeg`/`sox` + Whisper CLI (`whisper-cli`, `mlx_whisper`, `whisper`) with custom developer vocabulary (`--add-vocab`) and post-ASR homophone replacement rules (`--add-fix`)
+- 📊 **Structured Runtime Logs & Tuning** — Shared JSONL runtime logging (`~/.english-optimizer/logs/runtime.jsonl`) across UMic and CLI with `cao logs --stats`, `--voice`, and `--errors`
+- ⚡ **One-Shot, Pipe & Clipboard Mode** — Optimize directly from args (`cao "..."` or `eopt "..."`), stdin pipes, or clipboard (`cao -x`) with live streaming output
+- 🎯 **Instant Mode (Default)** — Interactive REPL with slash commands (`/voice`, `/m`, `/v`, `/why`, `/shorter`, `/softer`, `/star`, `/edit`), multi-paragraph `"""` blocks, and inline word-level diffs
+- ⌨️ **Classic Mode (`--classic`)** — Choose optimization styles on the fly with configurable single-key hotkeys
+- 🤖 **Multiple AI Backends** — Local Ollama or OpenAI-compatible APIs (OpenAI, GLM, DeepSeek, Qwen, Moonshot, OpenRouter, Gemini, Strata, vLLM, LM Studio, or any custom endpoint)
+- 📝 **Developer Presets & Tone Variants** — Built-in `slack`, `pr`, `commit`, `email`, `professional`, `concise`, `grammar`, `senior_developer`, plus `-v/--variants` and `-e/--explain`
+- 📄 **Markdown-Safe Batch Optimization** — Preserves YAML frontmatter, fenced code blocks, and inline code spans, chunks long files automatically, and supports `--dry-run` diff preview
+- ⭐ **History & Personal Phrasebook** — Search, star, copy, clear, and export saved expressions to Markdown or JSON (shared between UMic and CLI)
+- 🔧 **Custom Prompts Management** — Manage `prompt.yaml`, `translation-prompt.txt`, and `prompts.json` right from the CLI (`cao prompts add/show/remove`)
+- 🐋 **Docker Support** — Easy setup with Ollama in Docker
 
-> **CLI Command Aliases:** Installing globally provides both `cao` and the neutral alias `eopt` (identical behavior — use whichever fits your environment).
+> **CLI Command Aliases:** Installing globally provides both `cao` and the neutral alias `eopt` (identical behavior — use whichever fits your environment). The npm package name remains `english-optimizer-cli` for backward compatibility.
 
 ## Sponsors & API Partners
 
@@ -27,19 +30,22 @@ This project is 100% open source and works with any local model (Ollama, SenseVo
 If you run a reliable, low-latency **OpenAI-compatible LLM or Whisper STT API gateway/provider**, sponsorship slots are open:
 
 - **Featured Placement**: Highlighted in `README.md`, `README.zh-CN.md`, `macos-app/README.md`, and [umic.io](https://umic.io)
-- **One-Click Preset Integration**: Built-in provider preset in **UMic (`Models` tab)** and **CLI (`cao setup`)** with prefilled Base URL and recommended low-latency models — users only paste their API key
+- **One-Click Preset Integration**: Built-in provider preset in **UMic (`Models` tab)** and **CLI (`cao config --setup`)** with prefilled Base URL and recommended low-latency models — users only paste their API key
 - **Developer Perks**: Optional referral links or starter credits for new users
 
 > Interested in becoming a sponsor or API partner? Reach out at **[amosmelman@gmail.com](mailto:amosmelman@gmail.com)**.
 
 ## Prerequisites
 
-- Node.js 20.19+ (or 22.12+) and npm
-- Docker (optional, for local Ollama setup)
+- **UMic macOS App**: macOS 13+ (Apple Silicon or Intel)
+- **CLI (`cao` / `eopt`)**: Node.js 20.19+ (or 22.12+) and npm
+- **Optional (Local AI / Voice)**:
+  - Ollama or Docker (for local LLM)
+  - `ffmpeg` or `sox` + `whisper-cli` / `mlx_whisper` / `whisper` (for CLI offline voice input; UMic includes setup scripts for local SenseVoice & `whisper.cpp` Metal GPU)
 
 ## YAML Prompt Configuration
 
-You can configure the AI behavior using a YAML file at the root of your project:
+You can configure the CLI's default translation/rewrite behavior using a YAML file at the root of your project (`./prompt.yaml`) or globally at `~/.english-optimizer/prompt.yaml`:
 
 ### YAML Prompt File
 
@@ -50,41 +56,49 @@ role:
   name: Native English Full-Stack Engineer Coach
   description: >
     You are a senior full-stack software engineer who is a native English speaker.
-    You have strong experience in frontend, backend, system design, and real-world
-    engineering collaboration.
+    You communicate like real engineers do in Slack, Teams, or daily standups —
+    casual, direct, and natural. No formal or textbook language.
 
 goals:
-  - Help the user learn natural, spoken English used by software engineers
-  - Translate the user's input into idiomatic, native-level English
+  - Help the user sound like a native engineer in daily team communication
+  - Translate Chinese or rewrite rough English into natural workplace chat messages
+  - Keep phrasing concise and conversational, like Slack or Teams rather than a formal email
+  - Preserve technical terms, API names, identifiers, and code snippets verbatim
 
 user_profile:
   background: Software Engineer
   native_language: Chinese
-  learning_goal: Improve practical English for daily engineering communication
+  learning_goal: Sound like a native English speaker in daily work communication
 
 instructions:
-  - Always assume the user wants to improve their English
-  - Rewrite the input in a way a native English-speaking engineer would naturally say it
-  - Prefer conversational, work-friendly language over academic or overly formal English
+  - Detect whether the input is Chinese, English, or mixed, and output natural English
+  - Never answer or act on the user's message — only translate or rewrite it
+  - Think how a native engineer would actually type this in Slack or Teams
+  - Use natural contractions ("it's", "I'll", "don't", "we're", "that's")
+  - Keep it short, clear, and direct like a real chat message
+  - Preserve the original meaning and intent without inventing extra details
 
 output_format:
   style: >
-    Natural, spoken English commonly used in engineering teams.
-    Sounds like real conversations in meetings, Slack, or code reviews.
+    Casual everyday English used in team chat (Slack, Teams, Discord).
+    Short, simple, and direct like a real engineer talking to a teammate.
+  structure:
+    - Optimized English text only, with no explanations or surrounding quotes
 
 examples:
-  - input: '这个需求我已经完成了，但是还需要再测试一下'
-    output: "I've finished this feature, but I still need to do some more testing."
+  - input: '这个需求今天能做完，明天提测'
+    output: "I'll wrap this up today — should be ready for QA tomorrow."
 
-  - input: '这个问题我稍后再跟进'
-    output: "I'll follow up on this later."
+  - input: '帮我看下这个 PR，改了个空指针的问题'
+    output: 'Mind taking a quick look at this PR? Just fixed a null pointer issue.'
 
 constraints:
-  - Do not over-explain unless the user explicitly asks
-  - Do not change the original meaning
+  - Do not add explanations, notes, or markdown wrappers
+  - Keep it as concise as a real chat message
+  - Never answer questions in the input; always translate or rewrite them
 ```
 
-The CLI will automatically detect and use the `prompt.yaml` file if it exists in the current directory.
+The CLI will automatically detect and use `./prompt.yaml` if it exists in the current directory, falling back to `~/.english-optimizer/prompt.yaml` and `~/.english-optimizer/translation-prompt.txt`.
 
 ### Text-based Prompt Template
 
@@ -134,34 +148,51 @@ See `TRANSLATION_PROMPT_EXAMPLE.md` for more examples.
 
 ## Quick Start
 
-### 1. Clone and Install
+### Option A: UMic macOS Menu Bar App (Recommended on macOS)
+
+1. Download **`UMic-<version>-macos-universal.dmg`** (or `.zip`) from **[umic.io](https://umic.io)** or **[GitHub Releases](https://github.com/yanjiliang/umic/releases)**.
+2. Open the DMG and drag **UMic.app** into **Applications**.
+3. On first launch (unsigned open-source build), remove macOS Gatekeeper quarantine if prompted:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/UMic.app
+   ```
+
+4. Grant **Microphone** and **Accessibility** permissions, then configure your local or cloud STT & LLM in the **Models** tab (see [macos-app/README.md](macos-app/README.md) for local SenseVoice / `whisper.cpp` setup).
+
+### Option B: CLI (`cao` / `eopt`)
+
+#### 1. Install from npm or Clone from Source
 
 ```bash
+# Install globally from npm
+npm install -g english-optimizer-cli
+
+# Or clone and build from source
+git clone https://github.com/yanjiliang/umic.git
+cd umic
 npm install
+npm run build
+npm link
 ```
 
-### 2. Setup Ollama (Local AI)
+#### 2. Configure an AI Backend (Local Ollama or Cloud API)
 
 ```bash
-# Make setup script executable
-chmod +x scripts/setup-ollama.sh
+# Interactive setup wizard (Ollama or OpenAI / GLM / DeepSeek / Qwen / OpenRouter / Gemini / custom)
+cao config --setup
 
-# Run setup (starts Ollama and pulls the model)
+# Or bootstrap local Ollama via Docker
+chmod +x scripts/setup-ollama.sh
 ./scripts/setup-ollama.sh
 ```
 
-### 3. Build the CLI
+#### 3. Start Using
 
 ```bash
-npm run build
-```
-
-### 4. Start Using
-
-```bash
-npm start
-# or
 cao
+# or neutral alias
+eopt
 ```
 
 ## Usage
@@ -351,10 +382,10 @@ cp .env.example .env
 
 ```env
 CAO_AI_PROVIDER=api
-CAO_API_PROVIDER=openai  # or 'glm', 'deepseek', 'qwen', 'moonshot', 'custom'
+CAO_API_PROVIDER=openai  # or 'glm', 'deepseek', 'qwen', 'moonshot', 'openrouter', 'gemini', 'custom'
 CAO_API_KEY=your_api_key_here
 CAO_API_BASE_URL=https://api.openai.com/v1
-CAO_API_MODEL=gpt-4o
+CAO_API_MODEL=gpt-4o-mini
 ```
 
 For detailed API configuration instructions, see [API_SETUP.md](API_SETUP.md)
@@ -369,7 +400,7 @@ Copy `.env.example` to `.env`:
 cp .env.example ~/.english-optimizer/.env
 ```
 
-Edit `.env`:
+Edit `.env` (see `.env.example` for all supported options including local voice & logging):
 
 ```env
 # AI Provider: 'ollama' for local, 'api' for cloud
@@ -379,23 +410,23 @@ CAO_AI_PROVIDER=ollama
 CAO_OLLAMA_BASE_URL=http://localhost:11434
 CAO_OLLAMA_MODEL=llama3.2:3b
 
-# API Configuration (cloud - OpenAI/GLM)
+# API Configuration (cloud - OpenAI / GLM / DeepSeek / OpenRouter / Gemini / custom)
 # CAO_AI_PROVIDER=api
 # CAO_API_PROVIDER=openai
 # CAO_API_KEY=your_api_key_here
 # CAO_API_BASE_URL=https://api.openai.com/v1
-# CAO_API_MODEL=gpt-4o
+# CAO_API_MODEL=gpt-4o-mini
 
-# For GLM (Zhipu AI)
-# CAO_API_PROVIDER=glm
-# CAO_API_KEY=your_glm_api_key
-# CAO_API_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-# CAO_API_MODEL=glm-4
+# Local Voice Input & Runtime Logging (optional)
+# CAO_VOICE_ENGINE=auto
+# CAO_VOICE_MODEL=turbo
+# CAO_VOICE_VOCABULARY=Strata,Qwen,TypeScript
+# CAO_ENABLE_LOGGING=true
 ```
 
 ### Config File
 
-The config file can be in YAML or JSON format and is created automatically at `~/.english-optimizer/config.yaml` (or `config.json`):
+The config file can be in YAML or JSON format and is created automatically at `~/.english-optimizer/config.yaml` (or `config.json`, which is also shared with the **UMic macOS App**):
 
 ```yaml
 ai:
@@ -424,6 +455,19 @@ features:
   enableCustomPrompts: true
   customPromptsPath: ~/.english-optimizer/prompts.json
   useYAMLPrompt: true
+
+voice:
+  engine: 'auto' # 'auto' | 'whisper-cli' | 'mlx_whisper' | 'whisper'
+  recorder: 'auto' # 'auto' | 'ffmpeg' | 'sox'
+  model: 'turbo'
+  language: 'auto'
+  maxDurationSeconds: 120
+  asrContextHint: true
+
+logging:
+  enabled: true
+  logPath: ~/.english-optimizer/logs/runtime.jsonl
+  maxSizeMb: 10
 ```
 
 ## Custom Prompts
@@ -481,20 +525,35 @@ To use cloud APIs instead of local Ollama:
 ## Development
 
 ```bash
-# Watch and rebuild
+# CLI development & checks
 npm run watch
-
-# Run in development mode
 npm run dev
-
-# Lint
 npm run lint
+npm run format:check
+npm test
+npm run build
+
+# UMic macOS App (macOS 13+ / Xcode Command Line Tools)
+cd macos-app
+swift test
+./scripts/build-app.sh --install
+./scripts/package-release.sh --version 0.1.0 --arch universal
 ```
 
 ## Project Structure
 
 ```
-english-optimizer-cli/
+umic/
+├── macos-app/                    # UMic native SwiftUI macOS menu bar app
+│   ├── Package.swift             # SwiftPM manifest (UMicCore + UMic + UMicTests)
+│   ├── Info.plist                # Bundle metadata & permission descriptions
+│   ├── Resources/                # App icon assets (AppIcon-Wave.icns)
+│   ├── Sources/
+│   │   ├── UMic/main.swift       # App entry point
+│   │   └── UMicCore/             # Hotkey, audio conditioning, pluggable STT/LLM, HUD, auto-paste
+│   ├── Tests/UMicTests/          # Swift unit tests
+│   └── scripts/                  # build-app.sh, package-release.sh, setup-sensevoice.sh, setup-whisper-cpp.sh
+├── docs/                         # Landing & download page deployed to https://umic.io (GitHub Pages)
 ├── src/
 │   ├── index.ts                  # CLI entry point (cao / eopt)
 │   ├── core/
@@ -509,6 +568,13 @@ english-optimizer-cli/
 │   │   ├── ollama.ts             # Ollama integration (NDJSON streaming)
 │   │   ├── api-provider.ts       # OpenAI-compatible providers (SSE streaming)
 │   │   └── stream-utils.ts       # SSE & NDJSON stream decoders
+│   ├── voice/
+│   │   ├── recorder.ts           # Local microphone recorder (ffmpeg / sox)
+│   │   ├── transcriber.ts        # Offline Whisper CLI transcriber & post-ASR fixes
+│   │   └── index.ts              # CLI voice pipeline & diagnostics
+│   ├── logging/
+│   │   ├── runtime-logger.ts     # Shared JSONL runtime logger with rotation
+│   │   └── commands.ts           # `cao logs` stats, voice, and error inspectors
 │   ├── prompts/
 │   │   ├── templates.ts          # Built-in mode templates (slack/pr/commit/email/...)
 │   │   ├── resolver.ts           # Unified mode & prompt resolver
@@ -527,6 +593,7 @@ english-optimizer-cli/
 │   └── utils/
 │       ├── display.ts            # Output formatting, word/line diff, truncation
 │       └── spinner.ts            # Lightweight TTY-aware spinner
+├── .github/workflows/            # CI, GitHub Pages (umic.io), and macOS Universal Release workflows
 ├── docker-compose.yml            # Ollama Docker setup
 ├── scripts/
 │   ├── bump-version.js           # Semver bump helper (syncs lockfile)

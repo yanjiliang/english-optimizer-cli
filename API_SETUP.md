@@ -1,8 +1,10 @@
-# 使用云端API配置指南
+# 云端 API 配置指南（UMic macOS 桌面端 & CLI）
+
+本指南同时适用于 **UMic macOS 菜单栏应用** 与 **`cao` / `eopt` CLI**。两者共享 `~/.english-optimizer/config.json`（或 `config.yaml`）；使用 UMic 时也可以直接在菜单栏 **Models** 面板里可视填写 LLM 与云端 HTTP STT（`/audio/transcriptions`）配置并即时保存。
 
 ## 方法1: 使用配置文件
 
-在用户目录创建或编辑配置文件：
+也可以运行 `cao config --setup` 通过交互式向导生成，或在用户目录手动编辑配置文件：
 
 ```bash
 # 创建配置目录
@@ -22,10 +24,7 @@ ai:
     provider: 'openai'
     apiKey: 'sk-your-openai-api-key-here'
     baseUrl: 'https://api.openai.com/v1'
-    model: 'gpt-3.5-turbo'
-    # 或者使用更新的模型
-    model: 'gpt-4o'
-    model: 'gpt-4o-mini'
+    model: 'gpt-4o-mini' # 或 'gpt-4o'
 ```
 
 ### GLM (智谱AI) 配置
@@ -37,9 +36,7 @@ ai:
     provider: 'glm'
     apiKey: 'your-glm-api-key-here'
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4'
-    model: 'glm-4'
-    # 或者使用更便宜的模型
-    model: 'glm-4-flash'
+    model: 'glm-4-flash' # 或 'glm-4'
 ```
 
 ### DeepSeek 配置
@@ -48,29 +45,39 @@ ai:
 ai:
   provider: 'api'
   api:
-    provider: 'custom'
+    provider: 'deepseek'
     apiKey: 'your-deepseek-api-key-here'
     baseUrl: 'https://api.deepseek.com/v1'
     model: 'deepseek-chat'
 ```
 
-### Claude (Anthropic) 配置
-
-注意：Claude 使用不同的API格式，可能需要调整代码
+### OpenRouter 配置（一个 Key 使用 Claude / GPT / Gemini）
 
 ```yaml
 ai:
   provider: 'api'
   api:
-    provider: 'custom'
-    apiKey: 'your-anthropic-api-key-here'
-    baseUrl: 'https://api.anthropic.com/v1'
-    model: 'claude-3-5-sonnet-20241022'
+    provider: 'openrouter'
+    apiKey: 'sk-or-your-openrouter-key-here'
+    baseUrl: 'https://openrouter.ai/api/v1'
+    model: 'anthropic/claude-sonnet-4'
 ```
 
-### 其他兼容OpenAI格式的API
+### Google Gemini 配置（OpenAI 兼容接口）
 
-如果服务使用OpenAI兼容格式：
+```yaml
+ai:
+  provider: 'api'
+  api:
+    provider: 'gemini'
+    apiKey: 'your-gemini-api-key-here'
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai'
+    model: 'gemini-2.5-flash'
+```
+
+### 其他兼容 OpenAI 格式的中转站 / 本地服务（Strata、vLLM、LM Studio 等）
+
+如果服务使用标准 OpenAI `/v1/chat/completions` 格式：
 
 ```yaml
 ai:
@@ -155,13 +162,16 @@ CAO_API_MODEL=deepseek-chat
 
 ## 验证配置
 
-配置完成后，测试是否工作：
+配置完成后，测试连通性与鉴权是否正常：
 
 ```bash
-# 检查配置
+# 检查配置（API Key 默认脱敏）
 cao config
 
-# 启动CLI测试
+# 运行 API 连通性与优化测试
+cao test
+
+# 启动 CLI 测试
 cao
 ```
 

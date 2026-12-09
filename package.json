@@ -1,7 +1,15 @@
 {
   "name": "english-optimizer-cli",
   "version": "2.0.0",
-  "description": "CLI tool to help non-native English speakers improve their writing using AI",
+  "description": "UMic CLI (cao / eopt) — AI-powered English translation, optimization, and local voice input tool for developers",
+  "homepage": "https://umic.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yanjiliang/umic.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yanjiliang/umic/issues"
+  },
   "main": "dist/index.js",
   "bin": {
     "cao": "./dist/index.js",
